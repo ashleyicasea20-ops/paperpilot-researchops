@@ -82,7 +82,7 @@ def _install_sqlalchemy():
             return original(self,*args,**kwargs)
         setattr(Engine,name,guarded)
     for name in ("connect","raw_connection"):engine_method(name)
-    for name in ("execute","exec_driver_sql"):
+    for name in ("execute","exec_driver_sql","scalar"):
         original=getattr(Connection,name)
         def wrap(original):
             @functools.wraps(original)
