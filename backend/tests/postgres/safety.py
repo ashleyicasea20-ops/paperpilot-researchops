@@ -30,27 +30,87 @@ def canonical_sql(value):
     return result.replace("rolein'admin','editor','viewer'", "role=anyarray['admin','editor','viewer']")
 
 
+# Only these reviewed nonblank checks may use the trim equivalence below.
+_NONBLANK_CHECKS = {
+    ("users", "ck_users_email_not_blank"): "email",
+    ("users", "ck_users_password_hash_not_blank"): "password_hash",
+    ("workspaces", "ck_workspaces_name_not_blank"): "name",
+}
+# Deliberately independent of ORM metadata: model drift must not expand the set.
+_CHECK_WHITESPACE = (
+    " \t\n\r\v\f\u0085\u00a0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
+_CHECK_TOKEN = re.compile(r"'(?:''|[^'])*'|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|::|[(),>]|[ \t\r\n\v\f]+")
+
+
+def _check_tokens(value):
+    """Lex the whole input; never erase parentheses, casts or literal content.
+
+    Standard SQL literals retain backslashes literally. E/U& escaped literals
+    are outside this reviewed grammar and fail closed rather than being decoded
+    with potentially different PostgreSQL escape semantics.
+    """
+    tokens = []
+    position = 0
+    while position < len(value):
+        match = _CHECK_TOKEN.match(value, position)
+        if match is None:
+            raise PgSafetyError("Unrecognized PostgreSQL nonblank CHECK syntax")
+        token = match.group()
+        position = match.end()
+        if token[0] not in " \t\r\n\v\f":
+            tokens.append(token if token.startswith("'") else token.lower())
+    return tuple(tokens)
+
+
+def canonical_check(table, name, value):
+    """Finite equivalence for reviewed CHECKs, before general SQL formatting."""
+    column = _NONBLANK_CHECKS.get((table, name))
+    if column is None:
+        if (table, name) == ("workspace_members", "ck_workspace_members_role_allowed"):
+            return canonical_sql(value)
+        raise PgSafetyError("Unreviewed PostgreSQL CHECK identity")
+    if not isinstance(value, str):
+        raise PgSafetyError("Missing PostgreSQL nonblank CHECK expression")
+    literal = "'" + _CHECK_WHITESPACE + "'"
+    compiled = f"length(trim({column}, {literal})) > 0"
+    # SQLAlchemy's two-argument trim is PostgreSQL's BOTH trim. The deparser
+    # spells BOTH/FROM explicitly and may add the literal's text cast.
+    forms = (
+        compiled,
+        f"length(TRIM(BOTH {literal} FROM {column})) > 0",
+        f"length(TRIM(BOTH {literal}::text FROM {column})) > 0",
+    )
+    allowed = {_check_tokens(wrapped) for form in forms
+               for wrapped in (form, f"({form})")}
+    if _check_tokens(value) not in allowed:
+        raise PgSafetyError("PostgreSQL nonblank CHECK definition mismatch")
+    return canonical_sql(compiled)
+
+
 def expected_schema():
     from sqlalchemy import CheckConstraint, ForeignKeyConstraint
     from app.db.base import Base
     import app.models  # noqa: F401
     dialect = postgresql.dialect()
     def expression(value):
-        return canonical_sql(value.compile(dialect=dialect, compile_kwargs={"literal_binds": True, "include_table": False}))
+        return str(value.compile(dialect=dialect, compile_kwargs={"literal_binds": True, "include_table": False}))
     result = {}
     for name, table in Base.metadata.tables.items():
         result[name] = {
             "columns": {c.name: (c.type.compile(dialect=dialect), c.nullable,
-                                 None if c.server_default is None else expression(c.server_default.arg))
+                                 None if c.server_default is None else canonical_sql(expression(c.server_default.arg)))
                         for c in table.columns},
             "pk": (str(table.primary_key.name), tuple(c.name for c in table.primary_key.columns)),
             "fks": {str(c.name): (tuple(c.column_keys), "public",
                                      next(iter(c.elements)).column.table.name,
                                      tuple(e.column.name for e in c.elements), c.ondelete, c.onupdate)
                     for c in table.constraints if isinstance(c, ForeignKeyConstraint)},
-            "checks": {str(c.name): canonical_sql(c.sqltext)
+            "checks": {str(c.name): canonical_check(name, str(c.name), expression(c.sqltext))
                        for c in table.constraints if isinstance(c, CheckConstraint)},
-            "indexes": {str(i.name): (bool(i.unique), tuple(expression(e) for e in i.expressions), None, ())
+            "indexes": {str(i.name): (bool(i.unique), tuple(canonical_sql(expression(e)) for e in i.expressions), None, ())
                         for i in table.indexes},
         }
     return result
@@ -77,7 +137,7 @@ def read_schema(connection):
                                      f["referred_table"], tuple(f["referred_columns"]),
                                      f.get("options", {}).get("ondelete"), f.get("options", {}).get("onupdate"))
                     for f in inspector.get_foreign_keys(name, schema="public")},
-            "checks": {c["name"]: canonical_sql(c["sqltext"])
+            "checks": {c["name"]: canonical_check(name, c["name"], c["sqltext"])
                        for c in inspector.get_check_constraints(name, schema="public")},
             "indexes": {i["name"]: (bool(i["unique"]), tuple(canonical_sql(e) for e in
                                           i.get("expressions", i["column_names"])),
@@ -90,7 +150,7 @@ def read_schema(connection):
 
 IDENTITY_SQL = """
 SELECT current_database() AS database_name, session_user AS session_user_name,
-       current_user AS current_user_name, inet_server_addr()::text AS address,
+       current_user AS current_user_name, host(inet_server_addr()) AS address,
        inet_server_port() AS port, current_setting('server_version_num')::int AS version,
        current_setting('search_path') AS search_path,
        pg_get_userbyid(d.datdba) AS database_owner,

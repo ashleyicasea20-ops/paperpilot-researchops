@@ -1,0 +1,194 @@
+{
+  "source_record": "1d-20261130-135019/schema-diagnostic.json",
+  "source_sha256": "3a52d01f297135fa860c189a43c9d4918cfadc103c6c66d17ea328bfbde1ce5a",
+  "note": "Archived actual_schema is already canonical_sql output, not raw PostgreSQL DDL. Raw reviewed specimens in tests are checked against this archive before strict normalization.",
+  "actual_schema": {
+    "users": {
+      "columns": {
+        "id": [
+          "UUID",
+          false,
+          null
+        ],
+        "email": [
+          "VARCHAR(320)",
+          false,
+          null
+        ],
+        "password_hash": [
+          "VARCHAR(255)",
+          false,
+          null
+        ],
+        "is_active": [
+          "BOOLEAN",
+          false,
+          "true"
+        ],
+        "created_at": [
+          "TIMESTAMP WITH TIME ZONE",
+          false,
+          "now"
+        ],
+        "updated_at": [
+          "TIMESTAMP WITH TIME ZONE",
+          false,
+          "now"
+        ]
+      },
+      "pk": [
+        "pk_users",
+        [
+          "id"
+        ]
+      ],
+      "fks": {},
+      "checks": {
+        "ck_users_email_not_blank": "lengthtrimboth' \t\n\r\u000b\f\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'fromemail>0",
+        "ck_users_password_hash_not_blank": "lengthtrimboth' \t\n\r\u000b\f\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'frompassword_hash>0"
+      },
+      "indexes": {
+        "uq_users_email_lower": [
+          true,
+          [
+            "loweremail"
+          ],
+          null,
+          []
+        ]
+      }
+    },
+    "workspaces": {
+      "columns": {
+        "id": [
+          "UUID",
+          false,
+          null
+        ],
+        "owner_id": [
+          "UUID",
+          false,
+          null
+        ],
+        "name": [
+          "VARCHAR(150)",
+          false,
+          null
+        ],
+        "created_at": [
+          "TIMESTAMP WITH TIME ZONE",
+          false,
+          "now"
+        ],
+        "updated_at": [
+          "TIMESTAMP WITH TIME ZONE",
+          false,
+          "now"
+        ]
+      },
+      "pk": [
+        "pk_workspaces",
+        [
+          "id"
+        ]
+      ],
+      "fks": {
+        "fk_workspaces_owner_id_users": [
+          [
+            "owner_id"
+          ],
+          "public",
+          "users",
+          [
+            "id"
+          ],
+          "RESTRICT",
+          null
+        ]
+      },
+      "checks": {
+        "ck_workspaces_name_not_blank": "lengthtrimboth' \t\n\r\u000b\f\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'fromname>0"
+      },
+      "indexes": {
+        "ix_workspaces_owner_id": [
+          false,
+          [
+            "owner_id"
+          ],
+          null,
+          []
+        ]
+      }
+    },
+    "workspace_members": {
+      "columns": {
+        "workspace_id": [
+          "UUID",
+          false,
+          null
+        ],
+        "user_id": [
+          "UUID",
+          false,
+          null
+        ],
+        "role": [
+          "VARCHAR(16)",
+          false,
+          "'viewer'"
+        ],
+        "joined_at": [
+          "TIMESTAMP WITH TIME ZONE",
+          false,
+          "now"
+        ]
+      },
+      "pk": [
+        "pk_workspace_members",
+        [
+          "workspace_id",
+          "user_id"
+        ]
+      ],
+      "fks": {
+        "fk_workspace_members_user_id_users": [
+          [
+            "user_id"
+          ],
+          "public",
+          "users",
+          [
+            "id"
+          ],
+          "CASCADE",
+          null
+        ],
+        "fk_workspace_members_workspace_id_workspaces": [
+          [
+            "workspace_id"
+          ],
+          "public",
+          "workspaces",
+          [
+            "id"
+          ],
+          "CASCADE",
+          null
+        ]
+      },
+      "checks": {
+        "ck_workspace_members_role_allowed": "role=anyarray['admin','editor','viewer']"
+      },
+      "indexes": {
+        "ix_workspace_members_user_id": [
+          false,
+          [
+            "user_id"
+          ],
+          null,
+          []
+        ]
+      }
+    }
+  }
+}

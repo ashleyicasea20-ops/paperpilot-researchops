@@ -16,6 +16,7 @@ def test_matching_mock_snapshot(settings, snapshot):
 @pytest.mark.parametrize("key,value", [
     ("database_name", "paperpilot_dev"), ("session_user_name", "postgres"),
     ("current_user_name", "paperpilot_test_owner"), ("address", "127.0.0.2"),
+    ("address", None), ("address", "127.0.0.1/32"), ("address", "::1"),
     ("port", 5432), ("version", 160012), ("version", 180000), ("version", "170012"),
     ("search_path", '"$user", public'), ("database_owner", "paperpilot_test_app"),
     ("memberships", 1), ("rolsuper", True), ("rolcreatedb", True),
@@ -107,3 +108,20 @@ def test_reviewed_check_normalization_preserves_role_and_blank_semantics():
     assert safety.canonical_sql("role IN ('Admin','editor','viewer')") != safety.canonical_sql("role IN ('admin','editor','viewer')")
     assert safety.canonical_sql("role IN ('admin','editor','viewer') OR true") != safety.canonical_sql("role IN ('admin','editor','viewer')")
     assert safety.canonical_sql("btrim(email, ' ')") != safety.canonical_sql("btrim(email, '')")
+
+
+
+def test_identity_query_requests_exact_normalized_host(settings, snapshot, mock_connection, monkeypatch):
+    assert "host(inet_server_addr()) AS address" in safety.IDENTITY_SQL
+    assert "inet_server_addr()::text" not in safety.IDENTITY_SQL
+    results = [Mock() for _ in range(4)]
+    for result, value in zip((results[0], results[1], results[3]),
+                             (snapshot[0], snapshot[1], snapshot[3])):
+        result.mappings.return_value.one.return_value = value
+    results[2].scalars.return_value = snapshot[2]
+    mock_connection.exec_driver_sql.side_effect = results
+    monkeypatch.setattr(safety, "read_schema", Mock(return_value=snapshot[4]))
+    actual = safety.read_snapshot(mock_connection)
+    assert actual[0]["address"] == "127.0.0.1"
+    safety.validate_snapshot(actual, settings)
+    assert mock_connection.exec_driver_sql.call_args_list[0].args == (safety.IDENTITY_SQL,)
