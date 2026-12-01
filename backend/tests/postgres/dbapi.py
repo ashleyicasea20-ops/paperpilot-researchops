@@ -4,6 +4,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import NamedTuple
 from weakref import ref, WeakSet
+from threading import get_ident, RLock
+import logging
 
 from tests.postgres.errors import PgSafetyError
 
@@ -83,6 +85,136 @@ def require_acquisition(engine):
         raise PgSafetyError("Raw PostgreSQL pool borrowing is not supported; use Engine.connect")
 
 
+@dataclass(eq=False)
+class _Return:
+    connection: object
+    driver: object
+    record: object
+    fairy: object
+    engine: object
+    thread: int
+    permitted: bool
+    active: bool = True
+    release_started: bool = False
+    failed: bool = False
+    reset_step: int | None = None
+
+
+_returning = ContextVar("paperpilot_pg_checkout_return", default=None)
+_returns = WeakSet()
+_return_lock = RLock()
+
+
+def _being_returned(driver):
+    with _return_lock:
+        return any(scope.driver is driver for scope in _returns)
+
+
+def _return_scope(record=None):
+    scope = _returning.get()
+    if (type(scope) is not _Return or scope not in _returns or not scope.active or
+            scope.thread != get_ident() or (record is not None and scope.record is not record)):
+        return None
+    return scope
+
+
+@contextmanager
+def returning(connection):
+    """Revoke business use first; retain only the exact checkout's reset permit."""
+    from tests.postgres import policy, safety
+    scope = None
+    if not connection.closed and not connection.invalidated:
+        fairy = connection.connection
+        driver = fairy.driver_connection
+        if type(driver) is GuardedDBAPI and driver._owner is not None and driver._owner() is connection:
+            driver._current()
+            permitted = False
+            try:
+                policy.require_connection(connection)
+                permitted = driver._verified
+            except PgSafetyError:
+                pass  # Failed/unleased handles may still be discarded, never reset-authorized.
+            with _return_lock:
+                if any(item.active and item.driver is driver for item in _returns):
+                    raise PgSafetyError("A PostgreSQL checkout is already being returned")
+                scope = _Return(connection, driver, driver._record(), fairy,
+                                connection.engine, get_ident(), permitted)
+                _returns.add(scope)
+    token = _returning.set(scope)
+    safety.revoke(connection)
+    try:
+        yield
+        if scope is not None and scope.failed:
+            raise PgSafetyError("PostgreSQL pool return failed; Engine stopped")
+    except BaseException as error:
+        if scope is not None:
+            policy.trip(scope.engine)
+            # SQLAlchemy 2.1 clears fairy_ref before finalize_callback. An error
+            # there needs explicit invalidation/checkin, before publication.
+            if not scope.release_started and scope.record.dbapi_connection is scope.driver:
+                scope.active = False
+                scope.fairy._finalizer.detach()
+                scope.fairy.dbapi_connection = None
+                scope.fairy._connection_record = None
+                try:
+                    scope.record._checkin_failed(error, _fairy_was_created=False)
+                except BaseException:
+                    logging.getLogger(__name__).warning("PostgreSQL return discard failed; reconciliation required")
+        raise
+    finally:
+        if scope is not None:
+            scope.active = False
+            scope.reset_step = None
+            with _return_lock:
+                _returns.discard(scope)
+        _returning.reset(token)
+
+
+@contextmanager
+def resetting(engine, characteristics, driver):
+    """Only the real dialect's READ COMMITTED return callback gets two writes."""
+    from tests.postgres import policy
+    scope = _return_scope()
+    eligible = (scope is not None and scope.permitted and scope.engine is engine
+                and scope.driver is driver and not scope.release_started
+                and scope.record.dbapi_connection is driver and scope.record.fairy_ref is None
+                and tuple(characteristics) == ("isolation_level",)
+                and engine.dialect.default_isolation_level == "READ COMMITTED")
+    if not eligible:
+        yield  # Ordinary configuration checks still apply; no bypass is issued.
+        return
+    policy.require_engine(engine)
+    if scope.reset_step is not None:
+        raise PgSafetyError("Nested PostgreSQL return configuration is unsupported")
+    scope.reset_step = 0
+    try:
+        yield
+        if scope.reset_step != 2:
+            raise PgSafetyError("Incomplete PostgreSQL isolation reset")
+    finally:
+        scope.reset_step = None
+
+
+def allow_return_configuration(driver, name, value):
+    from psycopg import IsolationLevel
+    from tests.postgres import policy
+    scope = _return_scope()
+    if (scope is None or not scope.permitted or scope.driver is not driver or
+            scope.release_started or scope.record.dbapi_connection is not driver or
+            scope.record.fairy_ref is not None or scope.reset_step is None):
+        return False
+    policy.require_engine(scope.engine)
+    driver._current()
+    if driver._owner() is not scope.connection:
+        return False
+    expected = (("autocommit", False), ("isolation_level", IsolationLevel.READ_COMMITTED))
+    step = scope.reset_step
+    if step >= len(expected) or name != expected[step][0] or value is not expected[step][1]:
+        return False
+    scope.reset_step += 1
+    return True
+
+
 class _ConnectionInfo(NamedTuple):
     """Snapshot of the only ConnectionInfo field used by this dialect."""
 
@@ -136,7 +268,8 @@ class GuardedDBAPI:
             raise AttributeError("Guard state cannot be assigned through the DBAPI interface")
         if name not in {"autocommit", "isolation_level", "read_only", "deferrable"}:
             raise PgSafetyError("Unsupported PostgreSQL connection configuration")
-        self._configuration()
+        if not allow_return_configuration(self, name, value):
+            self._configuration()
         setattr(self._native, name, value)
 
     def _current(self):
@@ -173,6 +306,8 @@ class GuardedDBAPI:
             raise PgSafetyError("PostgreSQL test execution requires plain SQL text")
         if cleanup.allow_dbapi(self, statement, many=many):
             return
+        if _being_returned(self):
+            raise PgSafetyError("SQL execution is forbidden while returning a PostgreSQL checkout")
         initializing = policy._initializing.get()
         if initializing is not None and initializing[0] is self._engine() and initializing[2] == id(self):
             require_acquisition(self._engine())
@@ -345,6 +480,22 @@ def synthetic_driver(proxy, engine):
 def attach_pool(engine):
     from sqlalchemy import event
     invoke = engine.pool._invoke_creator
+    release = engine.pool._return_conn
+    def return_record(record):
+        scope = _return_scope(record)
+        if scope is not None:
+            # Mark before publishing: another thread may borrow immediately.
+            scope.release_started = True
+        return release(record)
+    engine.pool._return_conn = return_record
+
+    @event.listens_for(engine.pool, "invalidate")
+    def failed_return(proxy, record, error):
+        scope = _return_scope(record)
+        if scope is not None and proxy is scope.driver:
+            from tests.postgres import policy
+            scope.failed = True
+            policy.trip(engine)
     def creator(record):
         require_acquisition(engine)
         return GuardedDBAPI(invoke(record), engine, record)

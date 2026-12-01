@@ -369,3 +369,353 @@ def test_scalar_native_exception_always_clears_execution_scope(
         assert len(scopes) == 1
         assert not scopes[0].active and scopes[0] not in dbapi._statements
         assert dbapi._executing.get() is None
+
+
+@pytest.fixture
+def return_lab(guard_lab, monkeypatch):
+    """Real Psycopg dialect/SQLAlchemy pool, existing non-network DBAPI only."""
+    from contextlib import contextmanager
+    import psycopg
+    from tests.postgres._synthetic import DBAPI
+    original = DBAPI.__init__
+    def initialize(native, lab):
+        original(native, lab)
+        native.autocommit = False
+        native.isolation_level = psycopg.IsolationLevel.READ_COMMITTED
+    monkeypatch.setattr(DBAPI, "__init__", initialize)
+    @contextmanager
+    def build():
+        with guard_lab(psycopg_dialect=True) as case:
+            # This is the value PostgreSQL's SHOW returns in this fixed cluster.
+            case.engine.dialect.default_isolation_level = "READ COMMITTED"
+            yield case
+    return build
+
+
+@pytest.mark.parametrize("ending", ["commit", "rollback", "implicit-rollback"])
+def test_return_real_dialect_isolation_reset_and_fresh_checkout(return_lab, ending):
+    from sqlalchemy import event
+    from tests.postgres import safety
+    with return_lab() as case:
+        verified = []
+        event.listen(case.engine, "engine_connect", lambda c: verified.append(c))
+        connection = case.engine.connect()
+        driver = connection.connection.driver_connection
+        native = driver._native
+        connection.execution_options(isolation_level="READ COMMITTED")
+        assert connection.exec_driver_sql("SELECT 1").scalar() == 1
+        if ending != "implicit-rollback":
+            getattr(connection, ending)()
+        connection.close()
+        assert connection.closed and case.engine.pool.checkedout() == 0
+        with pytest.raises(PgSafetyError): safety.require_verified(connection)
+        with pytest.raises(PgSafetyError): driver.execute("SELECT 1")
+        with case.engine.connect() as fresh:
+            safety.require_verified(fresh)
+            assert fresh.connection.driver_connection is not driver
+            assert fresh.connection.driver_connection._native is native
+            assert fresh.exec_driver_sql("SELECT 1").scalar() == 1
+        assert len(verified) == 2 and case.lab.created == 1
+
+
+@pytest.mark.parametrize("operation", ["sql", "commit", "configuration", "other-connection", "copied-thread"])
+def test_return_denies_business_and_foreign_configuration(return_lab, monkeypatch, operation):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextvars import copy_context
+    from sqlalchemy import event
+    from tests.postgres import dbapi
+    from tests.postgres._synthetic import DBAPI
+    original = DBAPI.__setattr__
+    with return_lab() as case:
+        connection = case.engine.connect()
+        driver = connection.connection.driver_connection
+        connection.execution_options(isolation_level="READ COMMITTED")
+        other = case.engine.connect()
+        other_driver = other.connection.driver_connection
+        safety.revoke(other)
+        observed = []
+        def set_attribute(native, name, value):
+            scope = dbapi._return_scope()
+            if native is driver._native and scope is not None and scope.reset_step is not None:
+                with pytest.raises(PgSafetyError): safety.require_verified(connection)
+                before = len(case.lab.sql)
+                if operation == "sql":
+                    with pytest.raises(PgSafetyError): driver.execute("SELECT 1")
+                elif operation == "commit":
+                    with pytest.raises(PgSafetyError): driver.commit()
+                elif operation == "configuration":
+                    with pytest.raises(PgSafetyError): driver.read_only = False
+                    with pytest.raises(PgSafetyError): driver.autocommit = True
+                    # The current approved write was already consumed before
+                    # entering this synthetic native setter.
+                    with pytest.raises(PgSafetyError): driver.autocommit = False
+                    from psycopg import IsolationLevel
+                    with pytest.raises(PgSafetyError): driver.isolation_level = IsolationLevel.SERIALIZABLE
+                elif operation == "other-connection":
+                    with pytest.raises(PgSafetyError): other_driver.autocommit = False
+                else:
+                    context = copy_context()
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        future = pool.submit(context.run, setattr, driver, "autocommit", False)
+                        with pytest.raises(PgSafetyError): future.result(timeout=3)
+                assert len(case.lab.sql) == before
+                observed.append(name)
+            return original(native, name, value)
+        monkeypatch.setattr(DBAPI, "__setattr__", set_attribute)
+        def before_reset(proxy, record, state):
+            if proxy is driver:
+                # Merely being inside close() is not a configuration permit.
+                with pytest.raises(PgSafetyError): proxy.autocommit = False
+        event.listen(case.engine.pool, "reset", before_reset)
+        connection.close()
+        assert observed == ["autocommit", "isolation_level"]
+        assert dbapi._returning.get() is None and not dbapi._returns
+        with pytest.raises(PgSafetyError): driver.isolation_level = None
+        other.close()
+
+
+@pytest.mark.parametrize("failure", ["reset-setting", "pool-rollback", "physical-close"])
+def test_return_failure_discards_checkout_and_stops_engine(return_lab, monkeypatch, failure):
+    from tests.postgres import dbapi, policy
+    from tests.postgres._synthetic import DBAPI
+    original_set = DBAPI.__setattr__
+    original_rollback = DBAPI.rollback
+    with return_lab() as case:
+        connection = case.engine.connect()
+        driver = connection.connection.driver_connection
+        record = driver._record()
+        if failure != "pool-rollback":
+            connection.execution_options(isolation_level="READ COMMITTED")
+        def set_attribute(native, name, value):
+            scope = dbapi._return_scope()
+            if native is driver._native and scope is not None and scope.reset_step is not None:
+                raise RuntimeError("synthetic return-setting failure")
+            return original_set(native, name, value)
+        def rollback(native):
+            if native is driver._native and dbapi._return_scope() is not None:
+                raise RuntimeError("synthetic return-rollback failure")
+            return original_rollback(native)
+        if failure == "pool-rollback":
+            monkeypatch.setattr(DBAPI, "rollback", rollback)
+        else:
+            monkeypatch.setattr(DBAPI, "__setattr__", set_attribute)
+        if failure == "physical-close":
+            def close(native): raise RuntimeError("synthetic native-close failure")
+            monkeypatch.setattr(DBAPI, "close", close)
+        with pytest.raises((RuntimeError, PgSafetyError)):
+            connection.close()
+        assert connection.closed and record.dbapi_connection is None
+        assert case.engine.pool.checkedout() == 0 and policy.state(case.engine).failed
+        with pytest.raises(PgSafetyError): safety.require_verified(connection)
+        before = case.lab.created
+        with pytest.raises(PgSafetyError): case.engine.connect()
+        assert case.lab.created == before
+        assert dbapi._returning.get() is None and not dbapi._returns
+
+
+def test_return_pool_event_order_and_lease_revocation(return_lab, monkeypatch):
+    from sqlalchemy import event
+    from tests.postgres import dbapi
+    from tests.postgres._synthetic import DBAPI
+    original = DBAPI.__setattr__
+    order = []
+    with return_lab() as case:
+        connection = case.engine.connect()
+        driver = connection.connection.driver_connection
+        connection.execution_options(isolation_level="READ COMMITTED")
+        def reset(proxy, record, state):
+            if proxy is driver:
+                with pytest.raises(PgSafetyError): safety.require_verified(connection)
+                order.append("pool-reset")
+        def set_attribute(native, name, value):
+            if native is driver._native and dbapi._return_scope() is not None:
+                order.append(name)
+            return original(native, name, value)
+        def checkin(proxy, record):
+            if proxy is driver: order.append("checkin")
+        event.listen(case.engine.pool, "reset", reset)
+        event.listen(case.engine.pool, "checkin", checkin)
+        monkeypatch.setattr(DBAPI, "__setattr__", set_attribute)
+        connection.close()
+        assert order == ["pool-reset", "autocommit", "isolation_level", "checkin"]
+
+
+def test_return_concurrent_reborrow_does_not_revoke_new_lease(return_lab):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from tests.postgres import dbapi
+    with return_lab() as case:
+        connection = case.engine.connect()
+        old_driver = connection.connection.driver_connection
+        connection.execution_options(isolation_level="READ COMMITTED")
+        released, borrowed, finish = Event(), Event(), Event()
+        release = case.engine.pool._return_conn
+        holder = []
+        def borrow():
+            assert released.wait(3)
+            with case.engine.connect() as fresh:
+                assert fresh.connection.driver_connection is not old_driver
+                assert fresh.connection.driver_connection._native is old_driver._native
+                safety.require_verified(fresh)
+                borrowed.set()
+                assert finish.wait(3)
+                safety.require_verified(fresh)
+                assert fresh.exec_driver_sql("SELECT 1").scalar() == 1
+        def publish(record):
+            result = release(record)
+            if not released.is_set():
+                assert dbapi._return_scope().release_started
+                released.set()
+                assert borrowed.wait(3)
+            return result
+        case.engine.pool._return_conn = publish
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            task = pool.submit(borrow)
+            try:
+                connection.close()
+            finally:
+                released.set(); finish.set()
+            task.result(timeout=5)
+        assert case.lab.created == 1 and case.engine.pool.checkedout() == 0
+
+
+def test_return_two_threads_have_independent_permits(return_lab):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy import event
+    from tests.postgres import dbapi
+    with return_lab() as case:
+        connections = [case.engine.connect(), case.engine.connect()]
+        for c in connections: c.execution_options(isolation_level="READ COMMITTED")
+        gate = Barrier(2)
+        def reset(proxy, record, state):
+            scope = dbapi._return_scope()
+            assert scope.driver is proxy and scope.record is record
+            gate.wait(timeout=4)
+        event.listen(case.engine.pool, "reset", reset)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            tasks = [pool.submit(c.close) for c in connections]
+            for task in tasks: task.result(timeout=6)
+        assert not dbapi._returns and case.engine.pool.checkedout() == 0
+        event.remove(case.engine.pool, "reset", reset)
+        with case.engine.connect() as fresh: safety.require_verified(fresh)
+
+
+@pytest.mark.parametrize("fail_reset", [False, True])
+def test_return_production_workspace_transaction_manager(return_lab, monkeypatch, fail_reset):
+    from sqlalchemy import text
+    from sqlalchemy.orm import sessionmaker
+    from app.db import session as db
+    from app.db.workspace_session import workspace_write_session, WorkspaceCommitUnknownError
+    from tests.postgres import dbapi, policy
+    from tests.postgres._synthetic import DBAPI
+    original = DBAPI.__setattr__
+    with return_lab() as case:
+        monkeypatch.setattr(db, "get_session_factory", lambda: sessionmaker(bind=case.engine))
+        def set_attribute(native, name, value):
+            scope = dbapi._return_scope()
+            if fail_reset and scope is not None and scope.reset_step is not None:
+                raise RuntimeError("synthetic workspace return failure")
+            return original(native, name, value)
+        monkeypatch.setattr(DBAPI, "__setattr__", set_attribute)
+        def transaction():
+            with workspace_write_session() as session:
+                session.execute(text("UPDATE workspaces SET name=:name WHERE id=:id"),
+                                {"name":"synthetic", "id":"00000000-0000-4000-8000-000000000001"})
+        if fail_reset:
+            with pytest.raises(WorkspaceCommitUnknownError): transaction()
+            assert policy.state(case.engine).failed
+        else:
+            transaction()
+            assert not policy.state(case.engine).failed
+        assert case.lab.commits == 1 and case.engine.pool.checkedout() == 0
+
+
+def test_return_dispose_exception_keeps_engine_closed(return_lab, monkeypatch):
+    from tests.postgres import policy
+    with return_lab() as case:
+        with case.engine.connect() as c:
+            c.execution_options(isolation_level="READ COMMITTED")
+        original = case.engine.pool.dispose
+        def fail(): raise RuntimeError("synthetic pool-dispose failure")
+        monkeypatch.setattr(case.engine.pool, "dispose", fail)
+        with pytest.raises(RuntimeError): case.engine.dispose()
+        assert policy.state(case.engine).closed
+        before = case.lab.created
+        with pytest.raises(PgSafetyError): case.engine.connect()
+        assert case.lab.created == before
+        monkeypatch.setattr(case.engine.pool, "dispose", original)
+
+
+@pytest.mark.parametrize("state", ["revoked", "fused"])
+def test_return_unleased_or_fused_checkout_cannot_get_reset_permission(return_lab, state):
+    from tests.postgres import policy, dbapi
+    with return_lab() as case:
+        c = case.engine.connect()
+        c.execution_options(isolation_level="READ COMMITTED")
+        record = c.connection.driver_connection._record()
+        if state == "revoked": safety.revoke(c)
+        else: policy.trip(case.engine)
+        with pytest.raises(PgSafetyError): c.close()
+        assert record.dbapi_connection is None and case.engine.pool.checkedout() == 0
+        assert policy.state(case.engine).failed and dbapi._returning.get() is None
+
+
+@pytest.mark.parametrize("failure", ["finalizer", "checkin"])
+def test_return_callback_exception_discards_unpublished_record(return_lab, failure):
+    from sqlalchemy import event
+    from tests.postgres import policy
+    with return_lab() as case:
+        c = case.engine.connect()
+        driver = c.connection.driver_connection
+        record = driver._record()
+        def fail(*args): raise RuntimeError("synthetic return callback failure")
+        if failure == "finalizer": record.finalize_callback.append(fail)
+        else:
+            def checkin(proxy, record):
+                if proxy is driver: fail()
+            event.listen(case.engine.pool, "checkin", checkin)
+        with pytest.raises(RuntimeError): c.close()
+        assert record.dbapi_connection is None and case.engine.pool.checkedout() == 0
+        assert policy.state(case.engine).failed
+
+
+def test_return_multiple_real_isolation_callbacks_are_independent(return_lab):
+    with return_lab() as case:
+        c = case.engine.connect()
+        c.execution_options(isolation_level="READ COMMITTED")
+        c.execution_options(isolation_level="READ COMMITTED")
+        c.close()
+        assert case.engine.pool.checkedout() == 0
+
+
+def test_return_reentrant_and_foreign_thread_close_are_rejected(return_lab):
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy import event
+    with return_lab() as case:
+        c = case.engine.connect()
+        def reset(proxy, record, state):
+            with pytest.raises(PgSafetyError): c.close()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                task = pool.submit(c.close)
+                with pytest.raises(PgSafetyError): task.result(timeout=3)
+        event.listen(case.engine.pool, "reset", reset)
+        c.close()
+        assert case.engine.pool.checkedout() == 0
+
+
+
+def test_return_verification_context_cannot_execute_sql(return_lab):
+    from sqlalchemy import event, select, literal
+    with return_lab() as case:
+        c=case.engine.connect()
+        driver=c.connection.driver_connection
+        def reset(proxy,record,state):
+            before=len(case.lab.sql)
+            with pytest.raises(PgSafetyError): c.scalar(select(literal(1)))
+            assert len(case.lab.sql)==before
+        event.listen(case.engine.pool,"reset",reset)
+        token=safety._verifying.set(id(c))
+        try:c.close()
+        finally:safety._verifying.reset(token)
+        assert case.engine.pool.checkedout()==0
