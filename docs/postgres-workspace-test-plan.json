@@ -1,0 +1,272 @@
+{
+  "stage": "03C-4B-2",
+  "unique_nodes": 37,
+  "planned_executions": 47,
+  "groups": [
+    {
+      "name": "A",
+      "nodes": [
+        "tests/postgres_workspaces/test_transactions.py::test_exact_owned_cleanup_returns_business_tables_to_zero",
+        "tests/postgres_workspaces/test_transactions.py::test_owned_rows_and_foreign_keys",
+        "tests/postgres_workspaces/test_transactions.py::test_commit_is_visible_on_independent_connection",
+        "tests/postgres_workspaces/test_transactions.py::test_rollback_leaves_no_committed_row",
+        "tests/postgres_workspaces/test_transactions.py::test_read_committed_visibility_changes_after_commit",
+        "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[email-23505]",
+        "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[member-23505]",
+        "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[foreign-key-23503]",
+        "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[check-23514]",
+        "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[not-null-23502]",
+        "tests/postgres_workspaces/test_transactions.py::test_savepoint_failure_preserves_outer_transaction"
+      ],
+      "expected_count": 11
+    },
+    {
+      "name": "B",
+      "nodes": [
+        "tests/postgres_workspaces/test_workspace.py::test_create_workspace_owner_is_implicit",
+        "tests/postgres_workspaces/test_workspace.py::test_authorized_update_is_persisted",
+        "tests/postgres_workspaces/test_workspace.py::test_owner_delete_cascades_members_but_preserves_users",
+        "tests/postgres_workspaces/test_workspace.py::test_add_specified_role_and_duplicate_conflict",
+        "tests/postgres_workspaces/test_workspace.py::test_remove_member_preserves_others_and_owner",
+        "tests/postgres_workspaces/test_workspace.py::test_role_update_is_workspace_scoped",
+        "tests/postgres_workspaces/test_workspace.py::test_low_roles_read_but_cannot_mutate[editor]",
+        "tests/postgres_workspaces/test_workspace.py::test_low_roles_read_but_cannot_mutate[viewer]",
+        "tests/postgres_workspaces/test_workspace.py::test_cross_workspace_and_missing_resources_do_not_leak_or_write",
+        "tests/postgres_workspaces/test_workspace.py::test_committed_role_revocation_rejects_next_write",
+        "tests/postgres_workspaces/test_workspace.py::test_production_transaction_manager_rolls_back_multiple_writes",
+        "tests/postgres_workspaces/test_workspace.py::test_natural_service_failure_has_no_partial_state"
+      ],
+      "expected_count": 12
+    },
+    {
+      "name": "C1",
+      "nodes": [
+        "tests/postgres_workspaces/test_concurrency.py::test_same_workspace_updates_follow_lock_order",
+        "tests/postgres_workspaces/test_concurrency.py::test_duplicate_member_add_has_one_winner",
+        "tests/postgres_workspaces/test_concurrency.py::test_distinct_member_adds_both_survive",
+        "tests/postgres_workspaces/test_concurrency.py::test_same_member_removals_have_defined_missing_result",
+        "tests/postgres_workspaces/test_concurrency.py::test_competing_role_updates_remain_legal",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[revoke-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[member-revoke-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[write-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_workspace_delete_and_member_write_leave_no_orphan[delete-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_workspace_delete_and_member_write_leave_no_orphan[add-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_owner_protection_during_concurrent_member_update[remove-owner]",
+        "tests/postgres_workspaces/test_concurrency.py::test_owner_protection_during_concurrent_member_update[demote-owner]",
+        "tests/postgres_workspaces/test_concurrency.py::test_shared_users_are_locked_in_identical_sorted_order",
+        "tests/postgres_workspaces/test_concurrency.py::test_lock_timeout_rolls_back_and_next_transaction_works"
+      ],
+      "expected_count": 14
+    },
+    {
+      "name": "C2",
+      "nodes": [
+        "tests/postgres_workspaces/test_concurrency.py::test_duplicate_member_add_has_one_winner",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[revoke-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[member-revoke-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[write-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_lock_timeout_rolls_back_and_next_transaction_works"
+      ],
+      "expected_count": 5
+    },
+    {
+      "name": "C3",
+      "nodes": [
+        "tests/postgres_workspaces/test_concurrency.py::test_duplicate_member_add_has_one_winner",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[revoke-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[member-revoke-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[write-first]",
+        "tests/postgres_workspaces/test_concurrency.py::test_lock_timeout_rolls_back_and_next_transaction_works"
+      ],
+      "expected_count": 5
+    }
+  ],
+  "nodes": [
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_same_workspace_updates_follow_lock_order",
+      "code": "PG-CONC-01",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_duplicate_member_add_has_one_winner",
+      "code": "PG-CONC-02",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_distinct_member_adds_both_survive",
+      "code": "PG-CONC-03",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_same_member_removals_have_defined_missing_result",
+      "code": "PG-CONC-04",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_competing_role_updates_remain_legal",
+      "code": "PG-CONC-05",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[revoke-first]",
+      "code": "PG-CONC-06",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[member-revoke-first]",
+      "code": "PG-CONC-06",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_permission_is_rechecked_after_competing_commit[write-first]",
+      "code": "PG-CONC-06",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_workspace_delete_and_member_write_leave_no_orphan[delete-first]",
+      "code": "PG-CONC-07",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_workspace_delete_and_member_write_leave_no_orphan[add-first]",
+      "code": "PG-CONC-07",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_owner_protection_during_concurrent_member_update[remove-owner]",
+      "code": "PG-CONC-08",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_owner_protection_during_concurrent_member_update[demote-owner]",
+      "code": "PG-CONC-08",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_shared_users_are_locked_in_identical_sorted_order",
+      "code": "PG-CONC-09",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_concurrency.py::test_lock_timeout_rolls_back_and_next_transaction_works",
+      "code": "PG-CONC-10",
+      "category": "concurrency"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_owned_rows_and_foreign_keys",
+      "code": "PG-BASE-01",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_commit_is_visible_on_independent_connection",
+      "code": "PG-BASE-02",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_rollback_leaves_no_committed_row",
+      "code": "PG-BASE-03",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_read_committed_visibility_changes_after_commit",
+      "code": "PG-BASE-04",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[email-23505]",
+      "code": "PG-BASE-05",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[member-23505]",
+      "code": "PG-BASE-05",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[foreign-key-23503]",
+      "code": "PG-BASE-05",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[check-23514]",
+      "code": "PG-BASE-05",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_constraints_rollback_and_connection_reuse[not-null-23502]",
+      "code": "PG-BASE-05",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_savepoint_failure_preserves_outer_transaction",
+      "code": "PG-BASE-05-SAVEPOINT",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_transactions.py::test_exact_owned_cleanup_returns_business_tables_to_zero",
+      "code": "PG-BASE-06",
+      "category": "foundation"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_create_workspace_owner_is_implicit",
+      "code": "PG-WS-01",
+      "category": "workspace"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_authorized_update_is_persisted",
+      "code": "PG-WS-02",
+      "category": "workspace"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_owner_delete_cascades_members_but_preserves_users",
+      "code": "PG-WS-03",
+      "category": "workspace"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_add_specified_role_and_duplicate_conflict",
+      "code": "PG-MEMBER-01",
+      "category": "members"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_remove_member_preserves_others_and_owner",
+      "code": "PG-MEMBER-02",
+      "category": "members"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_role_update_is_workspace_scoped",
+      "code": "PG-MEMBER-03",
+      "category": "members"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_low_roles_read_but_cannot_mutate[editor]",
+      "code": "PG-RBAC-01",
+      "category": "rbac"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_low_roles_read_but_cannot_mutate[viewer]",
+      "code": "PG-RBAC-01",
+      "category": "rbac"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_cross_workspace_and_missing_resources_do_not_leak_or_write",
+      "code": "PG-RBAC-02",
+      "category": "rbac"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_committed_role_revocation_rejects_next_write",
+      "code": "PG-RBAC-03",
+      "category": "rbac"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_production_transaction_manager_rolls_back_multiple_writes",
+      "code": "PG-WS-TX-01",
+      "category": "workspace"
+    },
+    {
+      "node": "tests/postgres_workspaces/test_workspace.py::test_natural_service_failure_has_no_partial_state",
+      "code": "PG-WS-TX-01-NATURAL",
+      "category": "workspace"
+    }
+  ],
+  "policy": "Run A, B, C1, C2, C3 in order; stop on any failure; C2/C3 are planned repeats, not retries."
+}

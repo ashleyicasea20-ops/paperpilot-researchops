@@ -16,6 +16,11 @@ def _attach(engine,settings,intent,*,mode,owner=None,fault=False):
     from tests.postgres import dbapi,cleanup
     from sqlalchemy.engine import Connection
     dbapi.attach_pool(engine)
+    reset_characteristics=engine.dialect._reset_characteristics
+    def reset_on_return(characteristics,driver):
+        with dbapi.resetting(engine,characteristics,driver):
+            return reset_characteristics(characteristics,driver)
+    engine.dialect._reset_characteristics=reset_on_return
     def no_twophase(*args,**kwargs):
         connection=args[0] if args and isinstance(args[0],Connection) else None
         xid=args[1] if len(args)>1 else None

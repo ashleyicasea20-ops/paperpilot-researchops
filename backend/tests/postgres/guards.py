@@ -137,10 +137,14 @@ def _install_sqlalchemy():
         setattr(NestedTransaction,name,wrap_nested(original))
     for name in ("close","invalidate","detach"):
         original=getattr(Connection,name)
-        def wrap(original):
+        def wrap(original,method=name):
             @functools.wraps(original)
             def cleanup(self,*args,**kwargs):
                 if is_pg(self.engine):
+                    if method=="close":
+                        from tests.postgres.dbapi import returning
+                        with returning(self):
+                            return original(self,*args,**kwargs)
                     from tests.postgres.safety import revoke
                     revoke(self)
                 return original(self,*args,**kwargs)

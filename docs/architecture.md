@@ -383,6 +383,10 @@ Fuse/dispose revoke every registered lease before physical cleanup. Already borr
 
 Live-marked test failures stop subsequent tests; fixture teardown disposes the Engine and reports outstanding checkouts. Future concurrency/fault workers must stop, join and return all leases before test completion; these guards do not implement worker orchestration or OS network isolation. Future real concurrent workloads must separately validate resource cleanup and lease-registry behavior under their threading model.
 
+### Stage 03C-4B-2 pool-return compatibility
+
+During Connection.close(), business use is revoked before physical return. A short-lived return scope binds the exact checkout, Engine, guarded driver, owner Connection and thread. Only the real dialect READ COMMITTED reset callback may perform the ordered autocommit=False and isolation-level reset; SQL and commit remain forbidden. Return publication marks the old scope complete before another thread can reborrow, so the old cleanup cannot revoke a new lease. Reset, finalizer and checkin failures discard the record and stop the Engine. Twenty-four offline regressions cover these boundaries; this is a test-guard compatibility repair, not a production business vulnerability.
+
 ### Alembic and diagnostic boundaries
 
 prepare_test_migration only prepares a Config bound to an attested Connection, current lease and pinned revision. Test-mode env.py refuses missing/replaced/stale bindings before application Engine fallback. It never invokes an Alembic command. Ordinary non-test Alembic behavior is retained and tested with doubles. Empty-database provisioning needs a separately authorized Owner/Migrator workflow and is not replaced with create_all.
@@ -422,3 +426,9 @@ The third review follow-up restricts DBAPI metadata to reviewed fields. Connecti
 The final 2026-11-28 offline validation passed 52 targeted cases, 262 security cases, 1141 non-integration cases with one deselected, and 1141 default cases with the single live integration skipped. All exited 0; pip check and git diff --check passed. The first 37 regressions were red before repair (23 failed, 14 passed); fifteen more boundary cases were then added. Collection comparison retains all prior 1090 nodes, including the integration node, and adds 52; none were removed. Comparison normalizes only the existing protected_405 parameter's collection-time uuid4 value, leaving all other identifiers unchanged; raw collection logs are retained.
 
 The targeted process recorded zero independent native substitute calls and zero built-in physical substitute calls. Each final security/non-integration/default run recorded zero independent native substitute calls and four expected built-in physical substitute calls from existing positive/boundary tests. Their one environment audit event was the explicit sys.audit test, not a file read. Actual PostgreSQL connections, actual database SQL and online migrations remained zero. The 49 application/frontend/migration files matched the preceding review fingerprints. These are developer repair results requiring another independent review, not approval for publication or native database operations.
+
+## Stage 03C-4B-2 completed validation (2026-12-01)
+
+The separately authorized PostgreSQL run passed 37 unique business nodes in 47 planned executions. Each of five trusted pytest runs exited 0 and reported startup-guard activation. Real workers used independent Sessions and backend PIDs; the covered lock waits were observed on the server. Every case cleaned its owned rows, completed workers and disposed its Engine with zero checked-out connections. Full schema, role, environment marker and revision contracts were unchanged, all three business tables were empty and the dedicated instance was safely stopped.
+
+Earlier sections retain historical validation boundaries. The completed scope does not prove global deadlock freedom or cover network faults, lost commit acknowledgements or production deployment. See [the runbook and delivery boundaries](postgres-workspace-tests.md) and [the exact 37/47 plan](postgres-workspace-test-plan.json). Stage 03C-4C is next.
