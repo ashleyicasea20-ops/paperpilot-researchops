@@ -98,7 +98,11 @@ def expected_schema():
     def expression(value):
         return str(value.compile(dialect=dialect, compile_kwargs={"literal_binds": True, "include_table": False}))
     result = {}
-    for name, table in Base.metadata.tables.items():
+    # This native test environment remains pinned to REVISION and its three
+    # reviewed tables. New application models must not implicitly extend the
+    # test runtime's schema authorization or reinterpret historical evidence.
+    for name in ("users", "workspaces", "workspace_members"):
+        table = Base.metadata.tables[name]
         result[name] = {
             "columns": {c.name: (c.type.compile(dialect=dialect), c.nullable,
                                  None if c.server_default is None else canonical_sql(expression(c.server_default.arg)))
