@@ -85,13 +85,23 @@ def get_db_session() -> Generator[Session, None, None]:
     """Yield a request-scoped session and always release its connection."""
 
     session = get_session_factory()()
+    operation_failed = False
     try:
         yield session
-    except Exception:
-        session.rollback()
+    except BaseException:
+        operation_failed = True
+        try:
+            session.rollback()
+        except Exception:
+            logger.warning("Session rollback failed")
         raise
     finally:
-        _close_session(session)
+        try:
+            _close_session(session)
+        except Exception:
+            # A cleanup fault must not replace the operation's primary error.
+            if not operation_failed:
+                raise
 
 
 def _close_session(session: Session) -> None:
@@ -99,18 +109,16 @@ def _close_session(session: Session) -> None:
     try:
         session.close()
     except Exception:
+        # Invalidate retained connections on pre-commit cleanup failures too.
+        # An acknowledged registration commit must keep its successful result.
+        suffix = " after registration commit" if registration_committed is True else ""
+        logger.warning("Session cleanup failed%s", suffix)
+        try:
+            session.invalidate()
+        except Exception:
+            logger.warning("Session invalidation failed%s", suffix)
         if registration_committed is not True:
             raise
-    else:
-        return
-
-    # The response is already backed by an acknowledged commit. Invalidate any
-    # connections still held by the session without changing that result.
-    logger.warning("Session cleanup failed after registration commit")
-    try:
-        session.invalidate()
-    except Exception:
-        logger.warning("Session invalidation failed after registration commit")
 
 
 def check_database_connection() -> None:
