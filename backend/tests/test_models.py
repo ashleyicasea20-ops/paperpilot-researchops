@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, configure_mappers
 from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app.db.base import Base
-from app.models import User, Workspace, WorkspaceMember
+from app.models import Document, User, Workspace, WorkspaceMember
 
 
 @pytest.fixture
@@ -50,8 +50,8 @@ def collaboration(session):
 
 
 def test_all_models_share_complete_metadata():
-    assert set(Base.metadata.tables) == {"users", "workspaces", "workspace_members"}
-    for model in (User, Workspace, WorkspaceMember):
+    assert set(Base.metadata.tables) == {"users", "workspaces", "workspace_members", "documents"}
+    for model in (User, Workspace, WorkspaceMember, Document):
         assert model.__table__.metadata is Base.metadata
         assert all(constraint.name for constraint in model.__table__.constraints)
 
@@ -62,12 +62,15 @@ def test_primary_and_foreign_keys_use_python_uuids():
         (Workspace.__table__, "owner_id"),
         (WorkspaceMember.__table__, "workspace_id"),
         (WorkspaceMember.__table__, "user_id"),
+        (Document.__table__, "id"), (Document.__table__, "workspace_id"),
+        (Document.__table__, "uploader_id"),
     ):
         assert isinstance(table.c[column].type, Uuid)
         assert table.c[column].type.as_uuid
         assert table.c[column].type.python_type is UUID
     assert list(User.__table__.primary_key.columns.keys()) == ["id"]
     assert list(Workspace.__table__.primary_key.columns.keys()) == ["id"]
+    assert list(Document.__table__.primary_key.columns.keys()) == ["id"]
     assert list(WorkspaceMember.__table__.primary_key.columns.keys()) == [
         "workspace_id", "user_id"
     ]
@@ -88,6 +91,7 @@ def test_field_lengths_non_null_and_timestamp_metadata():
         (User, ("created_at", "updated_at")),
         (Workspace, ("created_at", "updated_at")),
         (WorkspaceMember, ("joined_at",)),
+        (Document, ("created_at", "updated_at")),
     ):
         for name in names:
             column = model.__table__.c[name]
@@ -301,6 +305,8 @@ def test_foreign_key_delete_definitions():
         ("workspaces", "owner_id"): ("users.id", "RESTRICT"),
         ("workspace_members", "workspace_id"): ("workspaces.id", "CASCADE"),
         ("workspace_members", "user_id"): ("users.id", "CASCADE"),
+        ("documents", "workspace_id"): ("workspaces.id", "CASCADE"),
+        ("documents", "uploader_id"): ("users.id", "SET NULL"),
     }
     for (table, column), definition in expected.items():
         foreign_key, = Base.metadata.tables[table].c[column].foreign_keys
@@ -342,9 +348,10 @@ def test_postgresql_ddl_compiles_with_native_types_and_named_constraints():
 def test_relationships_resolve_without_overlaps_or_warnings():
     configure_mappers()
     for model, pairs in (
-        (User, {"owned_workspaces": "owner", "workspace_memberships": "user"}),
-        (Workspace, {"owner": "owned_workspaces", "memberships": "workspace"}),
+        (User, {"owned_workspaces": "owner", "workspace_memberships": "user", "uploaded_documents": "uploader"}),
+        (Workspace, {"owner": "owned_workspaces", "memberships": "workspace", "documents": "workspace"}),
         (WorkspaceMember, {"user": "workspace_memberships", "workspace": "memberships"}),
+        (Document, {"uploader": "uploaded_documents", "workspace": "documents"}),
     ):
         mapper = inspect(model)
         assert set(mapper.relationships.keys()) == set(pairs)
@@ -352,7 +359,7 @@ def test_relationships_resolve_without_overlaps_or_warnings():
             assert mapper.relationships[name].back_populates == back
 
 
-@pytest.mark.parametrize("module", ["user", "workspace", "workspace_member"])
+@pytest.mark.parametrize("module", ["user", "workspace", "workspace_member", "document"])
 def test_model_import_does_not_load_settings_or_connect(module):
     code = f"""
 from unittest.mock import patch
@@ -362,7 +369,7 @@ with patch('sqlalchemy.create_engine', side_effect=AssertionError('engine create
     __import__('app.models.{module}')
     from app.db.base import Base
     configure_mappers()
-    assert len(Base.metadata.tables) == 3
+    assert len(Base.metadata.tables) == 4
 """
     completed = subprocess.run([sys.executable, "-W", "error", "-c", code], capture_output=True, text=True)
     assert completed.returncode == 0, completed.stderr

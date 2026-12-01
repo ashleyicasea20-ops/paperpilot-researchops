@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, WHITESPACE_CHARACTERS
 
 if TYPE_CHECKING:
+    from app.models.document import Document
     from app.models.workspace import Workspace
     from app.models.workspace_member import WorkspaceMember
 
@@ -43,4 +44,9 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     workspace_memberships: Mapped[list[WorkspaceMember]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    # Uploaded content belongs to its workspace, not the uploader account.
+    uploaded_documents: Mapped[list[Document]] = relationship(
+        back_populates="uploader", passive_deletes="all"
     )

@@ -63,10 +63,49 @@ def test_reflected_unique_index_cannot_be_weakened(inspector, mock_connection, k
     assert safety.read_schema(mock_connection) != safety.expected_schema()
 
 
-def test_extra_public_tables_are_rejected(inspector, mock_connection):
-    inspector.get_table_names.return_value += ["unapproved_table"]
-    with pytest.raises(Exception, match="Unexpected test schema"):
+@pytest.mark.parametrize("extra_table", ["unapproved_table", "documents"])
+def test_extra_public_tables_are_rejected(inspector, mock_connection, extra_table):
+    inspector.get_table_names.return_value += [extra_table]
+    with pytest.raises(safety.PgSafetyError, match="Unexpected test schema"):
         safety.read_schema(mock_connection)
+
+
+def test_native_test_contract_remains_pinned_to_the_reviewed_three_table_revision():
+    # Application metadata advances in Stage 04A, while this existing native
+    # environment and its archived evidence still describe Stage 03C only.
+    assert "documents" in Base.metadata.tables
+    assert safety.REVISION == "20261120_0001"
+    assert set(safety.expected_schema()) == {"users", "workspaces", "workspace_members"}
+
+
+def test_document_checks_do_not_expand_the_native_attestation_allowlist():
+    checks = [c for c in Base.metadata.tables["documents"].constraints
+              if isinstance(c, CheckConstraint)]
+    assert checks
+    for check in checks:
+        expression = str(check.sqltext.compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True, "include_table": False}))
+        with pytest.raises(safety.PgSafetyError, match="Unreviewed PostgreSQL CHECK identity"):
+            safety.canonical_check("documents", str(check.name), expression)
+
+
+def test_snapshot_with_document_table_is_not_the_reviewed_native_schema(settings, snapshot):
+    identity, marker, revisions, catalog, schema = deepcopy(snapshot)
+    schema["documents"] = {}
+    with pytest.raises(safety.PgSafetyError, match="schema does not match"):
+        safety.validate_snapshot((identity, marker, revisions, catalog, schema), settings)
+
+
+@pytest.mark.parametrize("revisions", [
+    ("20261201_0002",), ("20261120_0001", "20261201_0002"),
+])
+def test_document_revision_is_not_authorized_by_the_native_test_environment(
+    settings, snapshot, revisions,
+):
+    identity, marker, _, catalog, schema = deepcopy(snapshot)
+    with pytest.raises(safety.PgSafetyError, match="Unexpected PostgreSQL test revision"):
+        safety.validate_snapshot((identity, marker, revisions, catalog, schema), settings)
 
 
 def test_snapshot_reader_only_issues_read_queries(snapshot, mock_connection, monkeypatch):
