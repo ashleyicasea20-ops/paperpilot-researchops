@@ -19,6 +19,10 @@ from app.services.registration import (
 )
 
 
+class InvalidRegistrationInput(Exception):
+    """A registration input error without its sensitive validation payload."""
+
+
 class RegistrationRoute(APIRoute):
     """Never echo validation inputs/ctx/msg or leak dependency exceptions.
 
@@ -41,11 +45,17 @@ class RegistrationRoute(APIRoute):
         try:
             await super().handle(scope, receive, tracked_send)
         except Exception as exc:
-            unavailable = isinstance(exc, ValidationError) or is_database_unavailable(exc)
-            failure_response = JSONResponse(
-                status_code=503 if unavailable else 500,
-                content={"detail": "Database is unavailable" if unavailable else "Registration failed"},
-            )
+            # Classify operation errors only after function-scoped dependencies
+            # finish, so cleanup cannot overwrite an already selected response.
+            if isinstance(exc, InvalidRegistrationInput):
+                code, detail = 422, "Invalid registration input"
+            elif isinstance(exc, EmailAlreadyRegistered):
+                code, detail = 409, "Email is already registered"
+            elif isinstance(exc, (RegistrationUnavailable, ValidationError)) or is_database_unavailable(exc):
+                code, detail = 503, "Database is unavailable"
+            else:
+                code, detail = 500, "Registration failed"
+            failure_response = JSONResponse(status_code=code, content={"detail": detail})
         if failure_response is not None:
             if started:
                 # Do not expose the original exception if transport failed after
@@ -60,30 +70,20 @@ class RegistrationRoute(APIRoute):
             try:
                 return await handler(request)
             except RequestValidationError:
-                code, detail = 422, "Invalid registration input"
+                failure = InvalidRegistrationInput()
             except HTTPException as exc:
                 if not is_fastapi_body_parse_error(exc):
                     raise
                 cause = exc.__cause__
-                if isinstance(cause, UnicodeDecodeError):
-                    code, detail = 422, "Invalid registration input"
-                elif isinstance(cause, RuntimeError) and not isinstance(cause, RecursionError):
-                    code, detail = 500, "Registration failed"
+                if isinstance(cause, (UnicodeDecodeError, RecursionError)):
+                    failure = InvalidRegistrationInput()
+                elif isinstance(cause, RuntimeError):
+                    failure = RegistrationFailed()
                 else:
                     raise
-            except EmailAlreadyRegistered:
-                code, detail = 409, "Email is already registered"
-            except RegistrationUnavailable:
-                code, detail = 503, "Database is unavailable"
-            except RegistrationFailed:
-                code, detail = 500, "Registration failed"
-            except Exception as exc:
-                # Includes Settings validation and session creation before yield.
-                if isinstance(exc, ValidationError) or is_database_unavailable(exc):
-                    code, detail = 503, "Database is unavailable"
-                else:
-                    code, detail = 500, "Registration failed"
-            return JSONResponse(status_code=code, content={"detail": detail})
+            # Let dependencies see the failure before the outer boundary sends
+            # a response. No original input or exception context escapes.
+            raise failure from None
 
         return safe_handler
 

@@ -245,6 +245,9 @@ def test_query_outage_survives_rollback_failure(auth_client, auth_database, monk
     "$2b$12$synthetic-unsupported-credential",
     "$argon2id$v=19$m=65536,t=3,p=4$synthetic-invalid-base64$bad!hash",
     "$argon2id$v=19$m=65536,t=3,p=4$YQ$YQ",
+    authentication.DUMMY_PASSWORD_HASH.replace("m=65536", "m=0"),
+    authentication.DUMMY_PASSWORD_HASH.replace("t=3", "t=0"),
+    authentication.DUMMY_PASSWORD_HASH.replace("p=4", "p=0"),
 ])
 def test_corrupt_hash_uses_dummy_and_matches_unknown_account(
     auth_client, auth_database, auth_user, monkeypatch, caplog, encoded,

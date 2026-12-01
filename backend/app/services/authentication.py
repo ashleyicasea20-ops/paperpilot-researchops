@@ -33,6 +33,9 @@ INVALID_ARGON2_ENCODING_ERRORS = frozenset(error_to_str(code) for code in (
     lib.ARGON2_OUTPUT_TOO_LONG,
     lib.ARGON2_SALT_TOO_SHORT,
     lib.ARGON2_SALT_TOO_LONG,
+    lib.ARGON2_MEMORY_TOO_LITTLE,
+    lib.ARGON2_TIME_TOO_SMALL,
+    lib.ARGON2_LANES_TOO_FEW,
 ))
 
 
