@@ -63,7 +63,7 @@ def test_reflected_unique_index_cannot_be_weakened(inspector, mock_connection, k
     assert safety.read_schema(mock_connection) != safety.expected_schema()
 
 
-@pytest.mark.parametrize("extra_table", ["unapproved_table", "documents"])
+@pytest.mark.parametrize("extra_table", ["unapproved_table", "documents", "file_cleanup_tasks"])
 def test_extra_public_tables_are_rejected(inspector, mock_connection, extra_table):
     inspector.get_table_names.return_value += [extra_table]
     with pytest.raises(safety.PgSafetyError, match="Unexpected test schema"):
@@ -98,7 +98,7 @@ def test_snapshot_with_document_table_is_not_the_reviewed_native_schema(settings
 
 
 @pytest.mark.parametrize("revisions", [
-    ("20261201_0002",), ("20261120_0001", "20261201_0002"),
+    ("20261201_0002",), ("20261201_0003",), ("20261120_0001", "20261201_0002"),
 ])
 def test_document_revision_is_not_authorized_by_the_native_test_environment(
     settings, snapshot, revisions,

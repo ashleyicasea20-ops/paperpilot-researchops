@@ -1,6 +1,6 @@
 # PaperPilot ResearchOps
 
-PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全栈平台。Stage 02C 已完成 Alembic 迁移体系、独立测试库演练及本地 PostgreSQL 开发数据库的初始迁移。历史验收时本地 `paperpilot_dev/public` 已应用 revision `20261120_0001`，包含三张业务表和 Alembic 版本表；Stage 04A 将源码 head 扩展到 `20261201_0002`，本轮未连接数据库或应用新 revision，不代表实际环境或云端生产已升级。
+PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全栈平台。Stage 02C 已完成 Alembic 迁移体系、独立测试库演练及本地 PostgreSQL 开发数据库的初始迁移。历史验收时本地 `paperpilot_dev/public` 已应用 revision `20261120_0001`，包含三张业务表和 Alembic 版本表；Stage 04B 将源码 head 扩展到 `20261201_0003`，本轮未连接数据库或应用新 revision，不代表实际环境或云端生产已升级。
 
 ## 阶段状态
 
@@ -17,11 +17,12 @@ PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全�
 | Stage 03C-3 | 成员查询、直接添加、改权和移除已有离线回归；相关真实事务与竞争场景已在 Stage 03C-4B-2 验收 |
 | Stage 03C-4B-2 | 已完成：真实 PostgreSQL 37 个不同节点、47 次执行全部通过，测试数据清理、前后契约及安全停库通过 |
 | Stage 03C-4C | 正式交付完成：PR #13 已合并，包含注册及认证边界修复；历史定向回归 875 项通过 |
-| Stage 04A | PDF 文献 ORM 与新增 Alembic revision 已实现，离线回归通过；等待独立审核，未部署数据库 |
-| 下一阶段 | Stage 04B 接口边界待后续任务确认，本轮未开始实现 |
+| Stage 04A | 已通过独立审核并经 PR #14 合并；文献模型/revision 0002 已交付，尚无新 Schema 原生 PostgreSQL 验收 |
+| Stage 04B | PDF 上传、文件验证、本地安全存储及可恢复清理已实现，离线结果见下节，等待独立审核 |
+| 下一阶段 | Stage 04C 未开始 |
 | 后续阶段 | 邀请接受、所有权转移、邮箱归属验证、PDF 文献与资源隔离 |
 
-注册和登录是两次独立请求。后端已接入正式 Workspace CRUD 和成员管理 API；前端成员页面与 PDF 资源接口尚未实现。
+注册和登录是两次独立请求。后端已接入正式 Workspace CRUD、成员管理和 PDF 上传 API；前端成员页面、文献列表/下载接口及页面尚未实现。
 
 ## PostgreSQL 事务与并发验收（Stage 03C-4B-2）
 
@@ -43,7 +44,7 @@ PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全�
 
 ## PDF 文献数据库模型（Stage 04A）
 
-本轮基于 main `57b197b967baa8cfa063a35a7d19d79ad8f877f6`。新增 `Document` / `documents`，只管理数据库记录，不提供上传 API、PDF 解析、文献页面、Embedding 或 RAG。
+Stage 04A 历史基线为 main `57b197b967baa8cfa063a35a7d19d79ad8f877f6`，现已经 [PR #14](https://github.com/ashleyicasea20-ops/paperpilot-researchops/pull/14) 合并为 `ab22bc04fd81611cada61df2efdcda2a862d357d`。新增 `Document` / `documents`，只管理数据库记录，不提供上传 API、PDF 解析、文献页面、Embedding 或 RAG。
 
 | 字段 | 数据库契约 |
 | --- | --- |
@@ -76,6 +77,20 @@ Workspace 的 ORM loaded/unloaded 删除、现有 bulk DELETE 服务和 `DELETE 
 所有应用导入来自本轮工作树；独立 native/.env/网络栅栏在导入前安装，外部 socket 尝试为 0。完整守卫自测中 4 次子进程驱动替身调用与 1 次显式环境审计事件来自既有边界测试，不是真实连接或 .env 读取。未启动或连接 PostgreSQL，也未执行真实数据库迁移。
 
 PostgreSQL 的真实 upgrade/downgrade、约束反射、权限、重复文件并发和新增 CASCADE/SET NULL 的锁行为尚未验证。历史 Stage 03C-4B-2 的 37 节点／47 次测试仅证明旧三表业务范围，不能证明本模型或新 Schema 已通过原生验收。旧原生测试守卫仍要求 `20261120_0001` 和原三表，并拒绝新表/新 revision；`expected_schema()` 明确限定同一旧表集合，防止新应用 metadata 意外扩展历史授权，其他身份/权限/SQL/租约门禁不变。新增四表数据库须在另行授权后准备相符的 Schema/权限/清理与验收范围，本轮不连接或迁移任何 PostgreSQL 环境。
+
+## PDF 上传及可恢复存储（Stage 04B）
+
+基于已合并 PR #14 的 main `ab22bc04fd81611cada61df2efdcda2a862d357d`。`POST /api/v1/workspaces/{workspace_id}/documents` 接受一个 `file` PDF，Owner/Admin/Editor 可上传，Viewer 403、非成员及不可访问空间 404。成功为201和公开文献元数据，初始pending；不返回storage key或物理路径。
+
+本阶段本地上传/校验/维护仅支持 Windows 10 / Server 2016 或更新版本；POSIX 已禁用。探针创建时原子加入父独占持有的 Job，父强杀也会终止探针并释放文件句柄。
+
+文件分块写入和计算SHA，默认20 MiB，同时限制实际请求总量、multipart字段/头部、活动上传数和存储占用；不信任Content-Length。受限子进程检查实际PDF结构，拒绝加密/损坏或资源超限文件，不提取全文。仅上传入口延迟读取 `PAPERPILOT_UPLOAD_STORAGE_ROOT` 等配置，健康/认证不依赖它们。
+
+先提交持久候选任务，再在不占用DB连接的阶段写入/验证/发布文件；最终短事务按原锁顺序复核权限，原子提交文献和移除初始候选。提交未知时保留对象。Workspace DELETE在同事务先将storage keys写入独立outbox，再级联删除记录；维护入口确认无文献引用才删除文件，进程中断后可由journal和持久任务恢复。新增revision `20261201_0003`，0001/0002不改写；降级会丢失outbox清理意图，不自动处理外部文件。
+
+2026-12-02 复审修复后：定向 **79 passed、0 failed**；完整离线 **1656 passed、0 failed、38 skipped，135.19 秒，退出码 0**。38 项为未授权 PostgreSQL 节点。新增 10 项覆盖真实阻塞探针的父强杀（等待中及创建后）、句柄释放、维护恢复、非 Windows 拒绝、Job 设置失败关闭及外部硬链接保护。定向与全量不相加。日志、命令、指纹及保护核验位于 PaperPilot-Workspace/reports/stage-04b/20261202-review-lifecycle，上一轮 1646/38 结果保留在原报告目录。
+
+接口示例、固定错误契约、配置上限、安全根目录、处理顺序、`python -m app.storage_maintenance` 游标/重试入口及未验证范围见 [PDF上传与存储恢复说明](docs/pdf-uploads.md)。未执行真实PostgreSQL迁移或写入，历史37/47不覆盖当前上传及修改后的空间删除路径。没有列表页面、全文解析、Embedding/RAG或Stage04C。
 
 ## 技术栈
 
@@ -304,7 +319,7 @@ PostgreSQL 写连接显式使用 READ COMMITTED、事务级 lock_timeout=5s 和 
 
 2026-11-26 第一轮审查定向修复新增 45 项正式回归。修改实现前的 42 项定向用例为 25 failed、17 passed，修改后同组全部通过；随后补充 3 项提交前真实数据库拒绝叠加清理故障用例。最终提交结果定向 36 passed、offset 边界 9 passed、事务文件 89 passed、CRUD 文件 78 passed、隔离文件 55 passed、原有认证/RBAC 311 passed；全部非集成测试 611 passed、1 deselected，pip check 与 git diff --check 通过。测试阻止真实 .env 读取与 Psycopg 连接。after_commit 故障使用真实 SQLAlchemy Session、正式 ASGI 接口和独立 Session 核查实际创建/更新/删除结果，属于 SQLite 人工注入，不是 PostgreSQL 网络故障或锁竞争实测。该修复后已通过第二轮独立审查并合并；此处保留开发验证记录，PostgreSQL 并发验收仍未完成。
 
-Stage 03C-3 接入下述成员添加、改权与移除接口；所有权转移、PDF、文献、RAG、Agent 尚未实现。未来资源表加入后，必须先确定数据库关联删除、对象存储清理和失败恢复的一致性策略，不能直接假设删除 Workspace 会自动清理外部文件。公网部署安全待办仍包括限流、请求体总量限制、Argon2 并发控制、日志/APM 脱敏、密钥轮换和 HTTPS；历史非法 Argon2 工作参数分类中的三类已复现问题由 Stage 03C-4C 修复；尚未对任意存储参数建立资源上限。
+Stage 03C-3 接入下述成员添加、改权与移除接口。文献模型和 PDF 上传分别由 Stage 04A/04B 接入；Workspace 删除先在同事务保存文件清理任务，文件由显式对账入口清理。所有权转移、全文解析、RAG 和 Agent 尚未实现。公网部署安全待办仍包括限流、请求体总量限制、Argon2 并发控制、日志/APM 脱敏、密钥轮换和 HTTPS；历史非法 Argon2 工作参数分类中的三类已复现问题由 Stage 03C-4C 修复；尚未对任意存储参数建立资源上限。
 
 ## Workspace 成员 API（Stage 03C-3）
 
@@ -577,11 +592,11 @@ paperpilot-researchops/
 
 Stage 02B 建立统一 Base.metadata、ORM 字段、关系、约束和离线测试。Stage 02C 已完成初始迁移，并在独立测试库及本地开发库应用 `20261120_0001`。Stage 03A 注册、Stage 03B 登录、Stage 03C-1 权限判定、Stage 03C-2 Workspace CRUD 和 Stage 03C-3 成员 API 均沿用初始三表契约。Stage 04A 另增文献表和新 revision，但未应用到真实数据库。前端认证/成员页面、邀请接受、成员自行退出、所有权转移、OAuth、Docker、Redis、云部署、研究 Agent 编排和大模型 API 均在当前范围之外。
 
-## Alembic 迁移（Stage 02C 历史已应用，Stage 04A 新 head 未应用）
+## Alembic 迁移（历史初始版本已应用，新 Schema 未应用）
 
 Alembic 通过有序 revision 管理数据库 Schema 版本。配置位于 `backend/alembic.ini`，环境入口为 `backend/alembic/env.py`，模板为 `backend/alembic/script.py.mako`，历史脚本位于 `backend/alembic/versions/`，迁移测试为 `backend/tests/test_migrations.py`。
 
-初始 revision 为 `20261120_0001`（`create_initial_tables`），父版本为 base；当前源码唯一 head 为新增的 `20261201_0002`，其父版本是初始 revision。初始 revision 按依赖顺序创建 `users`、`workspaces`、`workspace_members`，包含既有 ORM 的字段、命名约束、外键删除策略和索引。UUID 不增加数据库默认值；`updated_at` 仍由 SQLAlchemy 更新，没有数据库更新触发器。历史迁移自包含，不导入会随业务变化的模型。
+初始 revision 为 `20261120_0001`（`create_initial_tables`），父版本为 base；当前源码链为 `20261120_0001 → 20261201_0002 → 20261201_0003`，唯一 head 为0003。初始 revision 按依赖顺序创建 `users`、`workspaces`、`workspace_members`，包含既有 ORM 的字段、命名约束、外键删除策略和索引。UUID 不增加数据库默认值；`updated_at` 仍由 SQLAlchemy 更新，没有数据库更新触发器。历史迁移自包含，不导入会随业务变化的模型。
 
 本地开发库的 `public` Schema 已有 `users`、`workspaces`、`workspace_members` 和 `alembic_version`。版本表唯一记录为 `20261120_0001`；业务表包含 3 个主键、3 个外键、4 个 CHECK 和 3 个二级索引，版本表另有自身主键。
 

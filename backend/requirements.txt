@@ -9,4 +9,5 @@ PyJWT==2.15.1
 pytest==9.2.0
 SQLAlchemy==2.1.8
 uvicorn==0.54.0
-
+pypdf==7.2.0
+python-multipart==0.0.34

@@ -8,7 +8,8 @@ from sqlalchemy.orm import aliased
 from app.core.authorization import Permission, WorkspaceRole
 from app.db.session import auth_read_session
 from app.db.workspace_session import workspace_write_session
-from app.models import Workspace, WorkspaceMember
+from app.models import Document, Workspace, WorkspaceMember
+from app.services.file_cleanup import enqueue_cleanup
 from app.schemas.workspace import WorkspaceListResponse, WorkspaceResponse
 from app.services.authentication import require_active_identity
 from app.services.workspace_access import (
@@ -85,6 +86,8 @@ def update_workspace(subject: UUID, workspace_id: UUID, name: str) -> WorkspaceR
 def delete_workspace(subject: UUID, workspace_id: UUID) -> None:
     with workspace_write_session() as session:
         access = lock_workspace_permission(session, subject, workspace_id, Permission.WORKSPACE_DELETE)
+        # Persist object keys in the same transaction before document CASCADE.
+        enqueue_cleanup(session, session.scalars(select(Document.storage_key).where(Document.workspace_id == access.workspace_id)))
         # Database CASCADE removes memberships; no User is deleted by this SQL.
         deleted = session.execute(delete(Workspace).where(
             Workspace.id == access.workspace_id, Workspace.owner_id == subject,
