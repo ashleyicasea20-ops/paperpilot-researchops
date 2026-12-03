@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from app.api.v1.document_chunks import router as document_chunks_router
 from app.api.v1.documents import router as document_router
 from app.api.v1.document_pages import router as document_pages_router
 from app.api.v1.document_library import router as document_library_router
@@ -57,6 +58,7 @@ app.add_middleware(
 )
 
 app.include_router(document_router)
+app.include_router(document_chunks_router)
 app.include_router(document_pages_router)
 app.include_router(document_library_router)
 app.include_router(auth_router)

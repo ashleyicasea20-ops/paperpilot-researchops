@@ -543,3 +543,29 @@ Validation: 61 library directed tests passed; the final complete backend suite p
 ESLint, TypeScript and production build pass. Six browser scenarios and two client-scope cases under both real Edge desktop and mobile-emulation configurations yield 16 passed. UI interactions use a clearly identified synthetic API; they do not validate the formal JWT/database implementation. Browser testing caught and fixed an unbound native fetch receiver, then corrected tests which ambiguously matched the Next hidden route announcer. All failed and final logs are retained.
 
 Native acceptance must separately cover six-table schema/least privileges, migrations, READ COMMITTED visibility, shared/exclusive and outbox lock contention, revocation/deletion/parse races, uncertain commits, cross-process service recovery, real network disconnects and deployed storage durability. The old PostgreSQL guards still authorize only three tables/0001. Storage remains Windows 10/Server 2016+ only. OCR, embeddings, LLM/RAG, refresh tokens, background platforms and Stage 05 are excluded. See [the document library runbook](document-library.md) for configuration, API contracts, recovery and downgrade boundaries. Status: PASS_OFFLINE_READY_FOR_INDEPENDENT_REVIEW; Git delivery is not authorized in this round.
+
+
+## Stage 05A document chunks (2026-12-03)
+
+PR #17 merged Stage 04D at main `297fce2cf0767627b0e26527b1e7f1b548b69693`.
+Revision 0005 adds document_chunk_generations and document_chunks, making eight business tables.
+A generation row owns the public result UUID, source parse version/internal run UUID,
+ordered per-page fingerprints, source/config digests, splitter version, count and generated_at.
+Its absence means never generated; a row with count zero is successful empty output.
+Validity is derived against current ready source and server settings, without changing Document.status.
+Chunks have a composite page FK and generation FK; document/page removal cascades to chunks.
+The unique (document_id, ordinal) index supports stable bounded reads.
+
+Generation takes a bounded source snapshot in a short transaction, releases its connection,
+splits outside the transaction, then rechecks authority/source/config/result version and
+publishes all chunks and metadata in one transaction. GET takes the same existing
+User -> Workspace -> Member -> Document locks and materializes its entire bounded DTO
+before releasing them, keeping version/count/text/validity consistent at READ COMMITTED.
+This serializes same-workspace operations for correctness; native PostgreSQL contention
+and lock semantics still require separately authorized acceptance.
+A failed commit returns fixed 503 with no compensating deletion; an idempotent locked retry
+resolves the actual database state. No file lease or cleanup protocol changes are introduced.
+
+The frontend remains byte-identical to the final Stage 04D pagination review evidence;
+its historical 26 browser passes and static/build checks are reused only after fingerprint comparison.
+Full contracts, resource rationale and downgrade/rebuild instructions: [document chunks](document-chunks.md).
