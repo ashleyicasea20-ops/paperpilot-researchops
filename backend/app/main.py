@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.api.v1.documents import router as document_router
 from app.api.v1.document_pages import router as document_pages_router
+from app.api.v1.document_library import router as document_library_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.login import router as login_router
 from app.api.v1.workspaces import router as workspace_router
@@ -57,6 +58,7 @@ app.add_middleware(
 
 app.include_router(document_router)
 app.include_router(document_pages_router)
+app.include_router(document_library_router)
 app.include_router(auth_router)
 app.include_router(login_router)
 app.include_router(workspace_router)
