@@ -20,8 +20,9 @@ PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全�
 | Stage 04A | 已通过独立审核并经 PR #14 合并；文献模型/revision 0002 已交付，尚无新 Schema 原生 PostgreSQL 验收 |
 | Stage 04B | 已通过独立复审并经 PR #15 合并；安全上传和可恢复清理已交付 |
 | Stage 04C | 已通过独立审核并经 PR #16 合并；逐页文本解析、页码及状态恢复已交付 |
-| Stage 04D | 文献列表、详情、安全下载、持久删除及前端工作台已完成离线验证，待独立审核 |
-| 下一阶段 | Stage 05 未开始 |
+| Stage 04D | 已通过独立审核并经 PR #17 合并；文献库和前端工作台已交付 |
+| Stage 05A | 逐页确定性 Chunk、来源版本和持久化 API；本轮离线开发，待独立审核 |
+| 下一阶段 | Stage 05B 未开始 |
 | 后续阶段 | 邀请接受、所有权转移、邮箱归属验证、PDF 文献与资源隔离 |
 
 注册和登录是两次独立请求。后端已接入正式 Workspace CRUD、成员管理和 PDF 上传 API；Stage 04D 增加文献列表、详情、下载及删除 API 和前端工作台；前端成员管理页面仍未实现。
@@ -759,3 +760,17 @@ Stage 01 基线验证日期：2026-11-16（Windows PowerShell）。
 | CORS 预检 | HTTP 200，`Access-Control-Allow-Origin: http://localhost:3000` |
 | 前端 HTTP | `http://localhost:3000` 返回 HTTP 200 |
 | 浏览器 UI | 未完成。图形化浏览器工具缺少本机内核资源路径，Edge headless 也未返回可检查的 DOM；未将客户端“连接成功”状态记为已验证 |
+
+
+## Stage 05A：文本 Chunk 与来源追踪
+
+新增 revision `20261203_0005`（接续 0004），提供权限保护的
+`POST/GET /api/v1/workspaces/{workspace_id}/documents/{document_id}/chunks`。
+生成仅使用可信 ready 文献的持久化 DocumentPage；各页独立按字符窗口切分，
+默认 size=1000、overlap=150。偏移是 Python Unicode 码点的 `[start,end)`，
+Chunk 原文逐字等于来源页面切片。POST 返回生成摘要，GET 返回版本绑定的受限分页。
+
+Owner/Admin/Editor 可生成，Viewer 也可读取。相同来源和配置复用 Chunk ID、公开结果版本和生成时间；
+来源或配置变化需要原子重建。旧分页版本明确失效。重新解析后旧结果不可作为有效结果读取。
+参数、限制、错误码、事务及迁移回退见 [Chunk 设计与运行说明](docs/document-chunks.md)。
+本轮不连接真实 PostgreSQL，不新增前端，不运行 Embedding、LLM 或 RAG。
