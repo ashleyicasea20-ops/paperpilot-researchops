@@ -1,6 +1,6 @@
 # PaperPilot ResearchOps
 
-PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全栈平台。Stage 02C 已完成 Alembic 迁移体系、独立测试库演练及本地 PostgreSQL 开发数据库的初始迁移。历史验收时本地 `paperpilot_dev/public` 已应用 revision `20261120_0001`，包含三张业务表和 Alembic 版本表；Stage 04B 已通过 PR #15 合并并将源码 head 扩展到 `20261201_0003`，本轮未连接数据库或应用新 revision，不代表实际环境或云端生产已升级。
+PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全栈平台。Stage 02C 已完成 Alembic 迁移体系、独立测试库演练及本地 PostgreSQL 开发数据库的初始迁移。历史验收时本地 `paperpilot_dev/public` 已应用 revision `20261120_0001`，包含三张业务表和 Alembic 版本表；Stage 04C 已通过 PR #16 合并并将源码 head 扩展到 `20261203_0004`，本轮未连接数据库或应用新 revision，不代表实际环境或云端生产已升级。
 
 ## 阶段状态
 
@@ -19,11 +19,12 @@ PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全�
 | Stage 03C-4C | 正式交付完成：PR #13 已合并，包含注册及认证边界修复；历史定向回归 875 项通过 |
 | Stage 04A | 已通过独立审核并经 PR #14 合并；文献模型/revision 0002 已交付，尚无新 Schema 原生 PostgreSQL 验收 |
 | Stage 04B | 已通过独立复审并经 PR #15 合并；安全上传和可恢复清理已交付 |
-| Stage 04C | PDF 逐页文本解析、页码追踪和状态恢复已实现，待独立审核 |
-| 下一阶段 | Stage 04D 未开始 |
+| Stage 04C | 已通过独立审核并经 PR #16 合并；逐页文本解析、页码及状态恢复已交付 |
+| Stage 04D | 文献列表、详情、安全下载、持久删除及前端工作台已完成离线验证，待独立审核 |
+| 下一阶段 | Stage 05 未开始 |
 | 后续阶段 | 邀请接受、所有权转移、邮箱归属验证、PDF 文献与资源隔离 |
 
-注册和登录是两次独立请求。后端已接入正式 Workspace CRUD、成员管理和 PDF 上传 API；前端成员页面、文献列表/下载接口及页面尚未实现。
+注册和登录是两次独立请求。后端已接入正式 Workspace CRUD、成员管理和 PDF 上传 API；Stage 04D 增加文献列表、详情、下载及删除 API 和前端工作台；前端成员管理页面仍未实现。
 
 ## PostgreSQL 事务与并发验收（Stage 03C-4B-2）
 
@@ -104,7 +105,17 @@ POST /api/v1/workspaces/{workspace_id}/documents/{document_id}/parse 使用 RESO
 
 最终修正后定向回归 **143 passed、0 failed、0 skipped，XML 36.873 秒，退出码 0**；完整后端离线回归 **1722 passed、0 failed、38 skipped，pytest 117.91 秒（XML 117.899 秒），退出码 0**。38 项均为未授权 PostgreSQL 节点；全量另有两条 SQLite 既有表达式索引反射警告。真实父强杀、超时、内存和输出上限、文本页码、权限、提交未知、迁移往返及原上传/清理回归已覆盖。各重叠运行不相加。完整证据位于 PaperPilot-Workspace/reports/stage-04c-20261203-000238。状态 PASS_OFFLINE_READY_FOR_INDEPENDENT_REVIEW。
 
-接口示例、状态、规范化、限制、错误和恢复边界见 [PDF 文本解析说明](docs/pdf-text-extraction.md)。当前待独立审核；本轮未提交/推送/创建 PR，未启动或连接 PostgreSQL、执行真实迁移或维护清理。新六表 Schema 与事务仍待原生验收。未开始 Stage 04D。
+接口示例、状态、规范化、限制、错误和恢复边界见 [PDF 文本解析说明](docs/pdf-text-extraction.md)。Stage 04C 后续已经 PR #16 合并为 main 6890ebefc514f65b2cf90436928d3a8f89ac799d。新六表 Schema 与事务仍待原生 PostgreSQL 验收；上述离线状态是该阶段历史交付记录。
+
+## 文献工作台（Stage 04D）
+
+基于已合并 PR #16 的 main `6890ebefc514f65b2cf90436928d3a8f89ac799d`，使用独立 `feature/document-library-ui` 工作树。新增文献列表、详情、描述符/租约覆盖整个响应的安全下载和 cleanup outbox 原子删除；六张业务表足够，无新增迁移，0001–0004 原样保留。
+
+前端首页现提供内存会话登录、Workspace 选择/创建、PDF 上传、主动解析、按原始页码阅读、下载及删除确认；Viewer 可读和下载，Editor 可另行上传/解析，Owner/Admin 可删除。正常模式始终请求实际配置 API；刷新页面需重新登录，令牌不写持久存储或 URL。健康检查移至 /status。
+
+定向后端 **61 passed**；完整离线 **1783 passed、38 skipped、0 failed、2 warnings，142.01 秒，退出码 0**。前端 lint、TypeScript、生产构建通过；真实 Edge 桌面与手机视口隔离交互 **16 passed**。两条 SQLite 反射警告、38 个未授权 PostgreSQL 跳过项沿用原边界，重叠测试不相加。浏览器使用明确的合成模拟 API；真实服务契约由 ASGI/内存 SQLite/临时 Windows 文件测试验证，不代表 PostgreSQL 已验收。
+
+接口、并发/取消释放、提交未知、运行配置、模拟模式及限制见 [文献库使用说明](docs/document-library.md)。完整报告在 PaperPilot-Workspace/reports/stage-04d-20261203-121314。当前状态 **PASS_OFFLINE_READY_FOR_INDEPENDENT_REVIEW**；未暂存、提交、推送或创建 PR，未启动/连接 PostgreSQL或执行真实迁移/维护，Stage 05 未开始。
 
 ## 技术栈
 

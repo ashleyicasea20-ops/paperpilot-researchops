@@ -2,6 +2,8 @@
 
 Stage 04B 已通过 [PR #15](https://github.com/ashleyicasea20-ops/paperpilot-researchops/pull/15) 合并。Stage 04C 基于 main 2e074123f2910e94b567673d3348b9cc1157a685，保留 Windows 10 / Server 2016 或更新版本的支持边界；POSIX 后端仍禁用。本阶段只实现主动触发的有界同步解析与逐页读取，不包含 OCR、布局识别、Embedding、LLM、RAG、后台队列或 Stage 04D 页面/列表/下载/删除功能。
 
+Stage 04C 后续已通过独立审核，经 PR #16 合并为 main 6890ebefc514f65b2cf90436928d3a8f89ac799d。Stage 04D 文献工作台另见 [文献库说明](document-library.md)，本页保留解析契约及历史验证边界。
+
 ## 接口与授权
 
 | 方法与路径 | 权限与行为 |
