@@ -68,7 +68,7 @@ def _checked(result):
 
 
 class WindowsProbe:
-    def __init__(self, fd, settings, env):
+    def __init__(self, fd, settings, env, *, script=None, output_fd=None, extra_args=()):
         import msvcrt
         self.k = k = _kernel()
         self.job = self.process = None
@@ -93,7 +93,8 @@ class WindowsProbe:
             pdf_handle = duplicate(msvcrt.get_osfhandle(fd))
             with open(os.devnull, "r+b") as null:
                 null_handle = duplicate(msvcrt.get_osfhandle(null.fileno()))
-            handles = (t.HANDLE * 2)(pdf_handle, null_handle)
+            output_handle = duplicate(msvcrt.get_osfhandle(output_fd)) if output_fd is not None else None
+            handles = (t.HANDLE * len(inherited))(*inherited)
             jobs = (t.HANDLE * 1)(self.job)
             size = c.c_size_t()
             k.InitializeProcThreadAttributeList(None, 2, 0, c.byref(size))
@@ -110,7 +111,10 @@ class WindowsProbe:
             # Bypass Windows venv redirectors: the one process in the Job must
             # be the interpreter that actually owns the validation descriptor.
             interpreter = getattr(sys, "_base_executable", None) or sys.executable
-            args = [interpreter, "-I", "-S", "-B", str(Path(__file__).with_name("pdf_probe.py")), str(pdf_handle), str(settings.pdf_max_pages), str(settings.pdf_memory_bytes), sysconfig.get_path("purelib")]
+            args = [interpreter, "-I", "-S", "-B", str(script or Path(__file__).with_name("pdf_probe.py")), str(pdf_handle), str(settings.pdf_max_pages), str(settings.pdf_memory_bytes), sysconfig.get_path("purelib")]
+            if output_handle is not None:
+                args.append(str(output_handle))
+            args.extend(extra_args)
             command = c.create_unicode_buffer(subprocess.list2cmdline(args))
             environment = c.create_unicode_buffer("\0".join(f"{key}={value}" for key, value in sorted(env.items(), key=lambda item: item[0].upper())) + "\0\0")
             info = ProcessInfo()

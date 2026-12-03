@@ -1,6 +1,6 @@
 # PaperPilot ResearchOps
 
-PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全栈平台。Stage 02C 已完成 Alembic 迁移体系、独立测试库演练及本地 PostgreSQL 开发数据库的初始迁移。历史验收时本地 `paperpilot_dev/public` 已应用 revision `20261120_0001`，包含三张业务表和 Alembic 版本表；Stage 04B 将源码 head 扩展到 `20261201_0003`，本轮未连接数据库或应用新 revision，不代表实际环境或云端生产已升级。
+PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全栈平台。Stage 02C 已完成 Alembic 迁移体系、独立测试库演练及本地 PostgreSQL 开发数据库的初始迁移。历史验收时本地 `paperpilot_dev/public` 已应用 revision `20261120_0001`，包含三张业务表和 Alembic 版本表；Stage 04B 已通过 PR #15 合并并将源码 head 扩展到 `20261201_0003`，本轮未连接数据库或应用新 revision，不代表实际环境或云端生产已升级。
 
 ## 阶段状态
 
@@ -18,8 +18,9 @@ PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全�
 | Stage 03C-4B-2 | 已完成：真实 PostgreSQL 37 个不同节点、47 次执行全部通过，测试数据清理、前后契约及安全停库通过 |
 | Stage 03C-4C | 正式交付完成：PR #13 已合并，包含注册及认证边界修复；历史定向回归 875 项通过 |
 | Stage 04A | 已通过独立审核并经 PR #14 合并；文献模型/revision 0002 已交付，尚无新 Schema 原生 PostgreSQL 验收 |
-| Stage 04B | PDF 上传、文件验证、本地安全存储及可恢复清理已实现，离线结果见下节，等待独立审核 |
-| 下一阶段 | Stage 04C 未开始 |
+| Stage 04B | 已通过独立复审并经 PR #15 合并；安全上传和可恢复清理已交付 |
+| Stage 04C | PDF 逐页文本解析、页码追踪和状态恢复已实现，待独立审核 |
+| 下一阶段 | Stage 04D 未开始 |
 | 后续阶段 | 邀请接受、所有权转移、邮箱归属验证、PDF 文献与资源隔离 |
 
 注册和登录是两次独立请求。后端已接入正式 Workspace CRUD、成员管理和 PDF 上传 API；前端成员页面、文献列表/下载接口及页面尚未实现。
@@ -91,6 +92,19 @@ PostgreSQL 的真实 upgrade/downgrade、约束反射、权限、重复文件并
 2026-12-02 复审修复后：定向 **79 passed、0 failed**；完整离线 **1656 passed、0 failed、38 skipped，135.19 秒，退出码 0**。38 项为未授权 PostgreSQL 节点。新增 10 项覆盖真实阻塞探针的父强杀（等待中及创建后）、句柄释放、维护恢复、非 Windows 拒绝、Job 设置失败关闭及外部硬链接保护。定向与全量不相加。日志、命令、指纹及保护核验位于 PaperPilot-Workspace/reports/stage-04b/20261202-review-lifecycle，上一轮 1646/38 结果保留在原报告目录。
 
 接口示例、固定错误契约、配置上限、安全根目录、处理顺序、`python -m app.storage_maintenance` 游标/重试入口及未验证范围见 [PDF上传与存储恢复说明](docs/pdf-uploads.md)。未执行真实PostgreSQL迁移或写入，历史37/47不覆盖当前上传及修改后的空间删除路径。没有列表页面、全文解析、Embedding/RAG或Stage04C。
+
+
+## PDF 逐页文本解析（Stage 04C）
+
+Stage 04B 已通过 PR #15 合并。Stage 04C 基于 main 2e074123f2910e94b567673d3348b9cc1157a685，实现主动同步解析和有权限的逐页读取，保留 Windows 10 / Server 2016+ 边界，POSIX 不恢复。
+
+POST /api/v1/workspaces/{workspace_id}/documents/{document_id}/parse 使用 RESOURCE_UPDATE；GET 对应 /pages 使用 RESOURCE_READ，支持上限 20 页的分页。物理页从 1 编号，空白和图像页不丢位置。完整无文字为 ready/no_text 并提示可能需要 OCR；单页/总文字、页数、进程时间/内存及输出均有上限，超限明确失败。
+
+文件租约保护活动解析和清理；短事务认领及最终权限复核，运行 UUID 阻止旧任务回写，页结果与 ready 原子发布。已完整 ready 复用，活动任务 409；遗留 processing 在空闲租约下受控重试。提交未知保留实际结果。新增自包含 revision 20261203_0004，历史 0001–0003 不改写；降级会删除全部文本和解析元数据。
+
+最终修正后定向回归 **143 passed、0 failed、0 skipped，XML 36.873 秒，退出码 0**；完整后端离线回归 **1722 passed、0 failed、38 skipped，pytest 117.91 秒（XML 117.899 秒），退出码 0**。38 项均为未授权 PostgreSQL 节点；全量另有两条 SQLite 既有表达式索引反射警告。真实父强杀、超时、内存和输出上限、文本页码、权限、提交未知、迁移往返及原上传/清理回归已覆盖。各重叠运行不相加。完整证据位于 PaperPilot-Workspace/reports/stage-04c-20261203-000238。状态 PASS_OFFLINE_READY_FOR_INDEPENDENT_REVIEW。
+
+接口示例、状态、规范化、限制、错误和恢复边界见 [PDF 文本解析说明](docs/pdf-text-extraction.md)。当前待独立审核；本轮未提交/推送/创建 PR，未启动或连接 PostgreSQL、执行真实迁移或维护清理。新六表 Schema 与事务仍待原生验收。未开始 Stage 04D。
 
 ## 技术栈
 
@@ -319,7 +333,7 @@ PostgreSQL 写连接显式使用 READ COMMITTED、事务级 lock_timeout=5s 和 
 
 2026-11-26 第一轮审查定向修复新增 45 项正式回归。修改实现前的 42 项定向用例为 25 failed、17 passed，修改后同组全部通过；随后补充 3 项提交前真实数据库拒绝叠加清理故障用例。最终提交结果定向 36 passed、offset 边界 9 passed、事务文件 89 passed、CRUD 文件 78 passed、隔离文件 55 passed、原有认证/RBAC 311 passed；全部非集成测试 611 passed、1 deselected，pip check 与 git diff --check 通过。测试阻止真实 .env 读取与 Psycopg 连接。after_commit 故障使用真实 SQLAlchemy Session、正式 ASGI 接口和独立 Session 核查实际创建/更新/删除结果，属于 SQLite 人工注入，不是 PostgreSQL 网络故障或锁竞争实测。该修复后已通过第二轮独立审查并合并；此处保留开发验证记录，PostgreSQL 并发验收仍未完成。
 
-Stage 03C-3 接入下述成员添加、改权与移除接口。文献模型和 PDF 上传分别由 Stage 04A/04B 接入；Workspace 删除先在同事务保存文件清理任务，文件由显式对账入口清理。所有权转移、全文解析、RAG 和 Agent 尚未实现。公网部署安全待办仍包括限流、请求体总量限制、Argon2 并发控制、日志/APM 脱敏、密钥轮换和 HTTPS；历史非法 Argon2 工作参数分类中的三类已复现问题由 Stage 03C-4C 修复；尚未对任意存储参数建立资源上限。
+Stage 03C-3 接入下述成员添加、改权与移除接口。文献模型和 PDF 上传分别由 Stage 04A/04B 接入；Workspace 删除先在同事务保存文件清理任务，文件由显式对账入口清理。所有权转移、复杂版面识别、RAG 和 Agent 尚未实现；基础逐页文本解析由 Stage 04C 接入。公网部署安全待办仍包括限流、请求体总量限制、Argon2 并发控制、日志/APM 脱敏、密钥轮换和 HTTPS；历史非法 Argon2 工作参数分类中的三类已复现问题由 Stage 03C-4C 修复；尚未对任意存储参数建立资源上限。
 
 ## Workspace 成员 API（Stage 03C-3）
 
@@ -596,7 +610,7 @@ Stage 02B 建立统一 Base.metadata、ORM 字段、关系、约束和离线测�
 
 Alembic 通过有序 revision 管理数据库 Schema 版本。配置位于 `backend/alembic.ini`，环境入口为 `backend/alembic/env.py`，模板为 `backend/alembic/script.py.mako`，历史脚本位于 `backend/alembic/versions/`，迁移测试为 `backend/tests/test_migrations.py`。
 
-初始 revision 为 `20261120_0001`（`create_initial_tables`），父版本为 base；当前源码链为 `20261120_0001 → 20261201_0002 → 20261201_0003`，唯一 head 为0003。初始 revision 按依赖顺序创建 `users`、`workspaces`、`workspace_members`，包含既有 ORM 的字段、命名约束、外键删除策略和索引。UUID 不增加数据库默认值；`updated_at` 仍由 SQLAlchemy 更新，没有数据库更新触发器。历史迁移自包含，不导入会随业务变化的模型。
+初始 revision 为 `20261120_0001`（`create_initial_tables`），父版本为 base；当前源码链为 `20261120_0001 → 20261201_0002 → 20261201_0003 → 20261203_0004`，唯一 head 为0004。初始 revision 按依赖顺序创建 `users`、`workspaces`、`workspace_members`，包含既有 ORM 的字段、命名约束、外键删除策略和索引。UUID 不增加数据库默认值；`updated_at` 仍由 SQLAlchemy 更新，没有数据库更新触发器。历史迁移自包含，不导入会随业务变化的模型。
 
 本地开发库的 `public` Schema 已有 `users`、`workspaces`、`workspace_members` 和 `alembic_version`。版本表唯一记录为 `20261120_0001`；业务表包含 3 个主键、3 个外键、4 个 CHECK 和 3 个二级索引，版本表另有自身主键。
 

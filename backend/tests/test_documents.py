@@ -65,9 +65,10 @@ def test_document_metadata_has_named_constraints_types_and_defaults():
     assert set(table.c.keys()) == {
         "id", "workspace_id", "uploader_id", "original_filename", "storage_key",
         "file_size", "sha256", "status", "created_at", "updated_at",
+        "parse_page_count", "parse_has_text", "parse_version", "parse_error", "parse_run_id",
     }
     assert all(c.name for c in table.constraints)
-    assert {c.name for c in table.c if c.nullable} == {"uploader_id"}
+    assert {c.name for c in table.c if c.nullable} == {"uploader_id", "parse_page_count", "parse_has_text", "parse_version", "parse_error", "parse_run_id"}
     for name, size in (("original_filename", 255), ("storage_key", 512), ("sha256", 64), ("status", 16)):
         assert isinstance(table.c[name].type, String)
         assert table.c[name].type.length == size
