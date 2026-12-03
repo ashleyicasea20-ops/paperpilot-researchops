@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, String, UniqueConstraint, Uuid, and_, func, text
+from sqlalchemy import Boolean, Integer, BigInteger, CheckConstraint, ForeignKey, Index, String, UniqueConstraint, Uuid, and_, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, WHITESPACE_CHARACTERS
@@ -45,7 +45,17 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         String(16), nullable=False, default="pending", server_default=text("'pending'"),
     )
 
+    parse_page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    parse_has_text: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    parse_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    parse_error: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    parse_run_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    pages = relationship("DocumentPage", back_populates="document", cascade="all, delete-orphan", passive_deletes=True)
+
     __table_args__ = (
+        CheckConstraint("parse_page_count IS NULL OR parse_page_count >= 1", name="parse_page_count_positive"),
+        CheckConstraint("parse_version IS NULL OR length(parse_version) BETWEEN 1 AND 64", name="parse_version_valid"),
+        CheckConstraint("parse_error IS NULL OR parse_error IN ('invalid_pdf', 'page_limit', 'page_text_limit', 'total_text_limit', 'output_limit', 'timeout', 'resource_limit', 'storage_error', 'environment_error', 'internal_error')", name="parse_error_allowed"),
         UniqueConstraint("workspace_id", "sha256", name="uq_documents_workspace_id_sha256"),
         UniqueConstraint("storage_key"),
         CheckConstraint(and_(

@@ -1,5 +1,7 @@
 # PDF 上传与存储恢复（Stage 04B）
 
+Stage 04B 已通过 PR #15 合并（main 2e074123f2910e94b567673d3348b9cc1157a685）；以下保留 Stage 04B 的验证记录。后续解析见 [Stage 04C 文本解析说明](pdf-text-extraction.md)。
+
 本轮基于已合并 PR #14 的 main `ab22bc04fd81611cada61df2efdcda2a862d357d`。实现上传及必要的存储一致性，不包含列表/下载页面、全文提取、Embedding、RAG 或 Stage 04C。本阶段仅离线验证，未启动/连接 PostgreSQL 或应用迁移。Stage 04B 本地上传、PDF 校验与存储维护仅支持 Windows 10 / Server 2016 或更新版本；POSIX/Linux 后端已禁用。
 
 ## 接口与公开契约
@@ -130,4 +132,4 @@ Windows 逐级打开并持有不允许删除共享的目录句柄，拒绝 repar
 
 SQLite 竞争和 after_commit 人工故障不等于真实 PostgreSQL 锁/网络故障验收。旧 PostgreSQL 守卫仍固定原三表/revision 0001，拒绝 documents、file_cleanup_tasks 和新 revision，未扩大 SQL/权限/租约边界。历史37节点/47次不能证明当前上传或已修改的 Workspace DELETE；0002/0003 新 Schema 尚无原生验收。
 
-真实部署前须另行审核并授权：新 Schema 的升级/降级/反射、五表最小权限、Task upsert/行锁和 READ COMMITTED 可见性、重复上传/撤权/空间删除竞争、提交应答丢失、进程/文件系统失败、跨进程配额和清理幂等性及受控数据清理。不得仅将旧守卫 revision 改成新 head。当前停在待独立审核状态，未提交/推送/创建 PR，未开始 Stage 04C。
+真实部署前须另行审核并授权：新 Schema 的升级/降级/反射、五表最小权限、Task upsert/行锁和 READ COMMITTED 可见性、重复上传/撤权/空间删除竞争、提交应答丢失、进程/文件系统失败、跨进程配额和清理幂等性及受控数据清理。不得仅将旧守卫 revision 改成新 head。上述为 Stage 04B 交付时的边界记录；Stage 04B 后续已合并。当前 Stage 04C 的离线状态和待原生验收范围见解析说明。

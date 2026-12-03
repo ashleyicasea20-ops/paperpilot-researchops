@@ -8,7 +8,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 import pytest
-from sqlalchemy import create_engine, delete, event, inspect, select, text
+from sqlalchemy import Table, MetaData, create_engine, delete, event, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.models import Document, User, Workspace, WorkspaceMember
@@ -57,7 +57,8 @@ def test_document_revision_roundtrip_preserves_existing_data_and_enforces_new_co
                     "VALUES (:id, :workspace, :uploader, :filename, :key, :size, :sha)"
                 ), dict(id=doc_id.hex, workspace=space_id.hex, uploader=uploader.hex,
                         filename="paper.pdf", key=key, size=17, sha="a" * 64))
-            state = connection.execute(select(Document.__table__)).mappings().all()
+            frozen_documents = Table("documents", MetaData(), autoload_with=connection)
+            state = connection.execute(select(frozen_documents)).mappings().all()
             assert len(state) == 2 and all(row["status"] == "pending" for row in state)
             assert all(row["created_at"] is not None and row["updated_at"] is not None for row in state)
             assert {i["name"] for i in inspect(connection).get_indexes("documents")} == {

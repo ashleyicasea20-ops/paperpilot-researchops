@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, configure_mappers
 from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app.db.base import Base
-from app.models import Document, FileCleanupTask, User, Workspace, WorkspaceMember
+from app.models import DocumentPage, Document, FileCleanupTask, User, Workspace, WorkspaceMember
 
 
 @pytest.fixture
@@ -50,8 +50,8 @@ def collaboration(session):
 
 
 def test_all_models_share_complete_metadata():
-    assert set(Base.metadata.tables) == {"users", "workspaces", "workspace_members", "documents", "file_cleanup_tasks"}
-    for model in (User, Workspace, WorkspaceMember, Document, FileCleanupTask):
+    assert set(Base.metadata.tables) == {"users", "workspaces", "workspace_members", "documents", "file_cleanup_tasks", "document_pages"}
+    for model in (User, Workspace, WorkspaceMember, Document, FileCleanupTask, DocumentPage):
         assert model.__table__.metadata is Base.metadata
         assert all(constraint.name for constraint in model.__table__.constraints)
 
@@ -336,8 +336,9 @@ def test_postgresql_ddl_compiles_with_native_types_and_named_constraints():
             assert "PRIMARY KEY (storage_key)" in ddl
         else:
             assert "UUID" in ddl
-        assert "TIMESTAMP WITH TIME ZONE" in ddl
-        assert "DEFAULT now()" in ddl
+        if table.name != "document_pages":
+            assert "TIMESTAMP WITH TIME ZONE" in ddl
+            assert "DEFAULT now()" in ddl
         assert "PRIMARY KEY" in ddl
         for constraint in table.constraints:
             assert constraint.name in ddl
@@ -355,7 +356,8 @@ def test_relationships_resolve_without_overlaps_or_warnings():
         (User, {"owned_workspaces": "owner", "workspace_memberships": "user", "uploaded_documents": "uploader"}),
         (Workspace, {"owner": "owned_workspaces", "memberships": "workspace", "documents": "workspace"}),
         (WorkspaceMember, {"user": "workspace_memberships", "workspace": "memberships"}),
-        (Document, {"uploader": "uploaded_documents", "workspace": "documents"}),
+        (Document, {"uploader": "uploaded_documents", "workspace": "documents", "pages": "document"}),
+        (DocumentPage, {"document": "pages"}),
     ):
         mapper = inspect(model)
         assert set(mapper.relationships.keys()) == set(pairs)
@@ -363,7 +365,7 @@ def test_relationships_resolve_without_overlaps_or_warnings():
             assert mapper.relationships[name].back_populates == back
 
 
-@pytest.mark.parametrize("module", ["user", "workspace", "workspace_member", "document", "file_cleanup_task"])
+@pytest.mark.parametrize("module", ["user", "workspace", "workspace_member", "document", "file_cleanup_task", "document_page"])
 def test_model_import_does_not_load_settings_or_connect(module):
     code = f"""
 from unittest.mock import patch
@@ -373,7 +375,7 @@ with patch('sqlalchemy.create_engine', side_effect=AssertionError('engine create
     __import__('app.models.{module}')
     from app.db.base import Base
     configure_mappers()
-    assert len(Base.metadata.tables) == 5
+    assert len(Base.metadata.tables) == 6
 """
     completed = subprocess.run([sys.executable, "-W", "error", "-c", code], capture_output=True, text=True)
     assert completed.returncode == 0, completed.stderr
