@@ -63,7 +63,7 @@ def test_reflected_unique_index_cannot_be_weakened(inspector, mock_connection, k
     assert safety.read_schema(mock_connection) != safety.expected_schema()
 
 
-@pytest.mark.parametrize("extra_table", ["unapproved_table", "documents", "file_cleanup_tasks", "document_pages", "document_chunks", "document_chunk_generations"])
+@pytest.mark.parametrize("extra_table", ["unapproved_table", "documents", "file_cleanup_tasks", "document_pages", "document_chunks", "document_chunk_generations", "document_chunk_embeddings", "document_embedding_generations"])
 def test_extra_public_tables_are_rejected(inspector, mock_connection, extra_table):
     inspector.get_table_names.return_value += [extra_table]
     with pytest.raises(safety.PgSafetyError, match="Unexpected test schema"):

@@ -26,6 +26,7 @@ DOCUMENT_REVISION = "20261201_0002"
 CLEANUP_REVISION = "20261201_0003"
 PARSE_REVISION = "20261203_0004"
 CHUNK_REVISION = "20261203_0005"
+EMBEDDING_REVISION = "20261203_0006"
 INITIAL_TABLES = ("users", "workspaces", "workspace_members")
 DIALECT = postgresql.dialect()
 
@@ -115,22 +116,19 @@ def test_config_and_linear_document_revision_chain(config):
     assert config.get_main_option("sqlalchemy.url") is None
     scripts = ScriptDirectory.from_config(config)
     assert Path(scripts.dir).resolve() == BACKEND / "alembic"
-    assert scripts.get_heads() == [CHUNK_REVISION]
+    assert scripts.get_heads() == [EMBEDDING_REVISION]
     assert scripts.get_bases() == [REVISION]
     revisions = list(scripts.walk_revisions())
-    assert [item.revision for item in revisions] == [CHUNK_REVISION, PARSE_REVISION, CLEANUP_REVISION, DOCUMENT_REVISION, REVISION]
-    assert revisions[0].down_revision == PARSE_REVISION
-    assert revisions[1].down_revision == CLEANUP_REVISION
-    assert revisions[2].down_revision == DOCUMENT_REVISION
-    assert revisions[3].down_revision == REVISION
-    assert revisions[4].down_revision is None
+    expected = [EMBEDDING_REVISION, CHUNK_REVISION, PARSE_REVISION, CLEANUP_REVISION, DOCUMENT_REVISION, REVISION]
+    assert [item.revision for item in revisions] == expected
+    assert [item.down_revision for item in revisions] == expected[1:] + [None]
     for item in revisions:
         assert item.module.revision == item.revision
         assert callable(item.module.upgrade)
         assert callable(item.module.downgrade)
 
 
-@pytest.mark.parametrize("revision_id", [REVISION, DOCUMENT_REVISION, CLEANUP_REVISION, PARSE_REVISION, CHUNK_REVISION])
+@pytest.mark.parametrize("revision_id", [REVISION, DOCUMENT_REVISION, CLEANUP_REVISION, PARSE_REVISION, CHUNK_REVISION, EMBEDDING_REVISION])
 def test_revision_is_independent_of_application_models(config, revision_id):
     path = ScriptDirectory.from_config(config).get_revision(revision_id).path
     tree = ast.parse(Path(path).read_text(encoding="utf-8"))
@@ -225,7 +223,7 @@ def test_offline_upgrade_without_settings_credentials_or_engine(config, monkeypa
         assert f"CREATE TABLE {table}" in sql
     assert f"INSERT INTO alembic_version (version_num) VALUES ('{REVISION}')" in sql
     assert "CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email))" in sql
-    assert "ON DELETE RESTRICT" in sql and sql.count("ON DELETE CASCADE") == 8
+    assert "ON DELETE RESTRICT" in sql and sql.count("ON DELETE CASCADE") == 11
     assert sql.count("ON DELETE SET NULL") == 1
     assert "DEFAULT 'viewer'" in sql and "DEFAULT true" in sql and "DEFAULT 'pending'" in sql
     assert f"UPDATE alembic_version SET version_num='{DOCUMENT_REVISION}'" in sql
