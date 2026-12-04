@@ -38,6 +38,7 @@ class DocumentChunk(UUIDPrimaryKeyMixin, Base):
     __table_args__ = (
         ForeignKeyConstraint(["document_id", "page_number"], ["document_pages.document_id", "document_pages.page_number"], ondelete="CASCADE"),
         ForeignKeyConstraint(["document_id", "result_version"], ["document_chunk_generations.document_id", "document_chunk_generations.result_version"], ondelete="CASCADE", name="fk_document_chunks_generation"),
+        UniqueConstraint("id", "document_id", "result_version", name="uq_document_chunks_identity_version"),
         UniqueConstraint("document_id", "ordinal", name="uq_document_chunks_document_ordinal"),
         CheckConstraint("ordinal BETWEEN 0 AND 49999", name="ordinal_bounded"),
         CheckConstraint("page_number BETWEEN 1 AND 10000", name="page_number_bounded"),

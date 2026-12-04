@@ -31,7 +31,8 @@ def test_chunk_orm_and_migration_match(monkeypatch):
             actual=table.c[col.name]
             assert actual.type.compile(dialect=DIALECT)==col.type.compile(dialect=DIALECT)
             assert actual.nullable==col.nullable
-        assert {constraint_signature(c) for c in table.constraints}=={constraint_signature(c) for c in orm.constraints}
+        # The additional identity/version key is introduced by 0006, never by rewriting 0005.
+        assert {constraint_signature(c) for c in table.constraints}=={constraint_signature(c) for c in orm.constraints if str(c.name)!="uq_document_chunks_identity_version"}
 
 
 def test_offline_upgrade_and_downgrade_are_self_contained(monkeypatch):

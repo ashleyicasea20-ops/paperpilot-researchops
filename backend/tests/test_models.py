@@ -50,7 +50,7 @@ def collaboration(session):
 
 
 def test_all_models_share_complete_metadata():
-    assert set(Base.metadata.tables) == {"users", "workspaces", "workspace_members", "documents", "file_cleanup_tasks", "document_pages", "document_chunks", "document_chunk_generations"}
+    assert set(Base.metadata.tables) == {"users", "workspaces", "workspace_members", "documents", "file_cleanup_tasks", "document_pages", "document_chunks", "document_chunk_generations", "document_chunk_embeddings", "document_embedding_generations"}
     for model in (User, Workspace, WorkspaceMember, Document, FileCleanupTask, DocumentPage):
         assert model.__table__.metadata is Base.metadata
         assert all(constraint.name for constraint in model.__table__.constraints)
@@ -336,11 +336,14 @@ def test_postgresql_ddl_compiles_with_native_types_and_named_constraints():
             assert "PRIMARY KEY (storage_key)" in ddl
         else:
             assert "UUID" in ddl
-        if table.name not in {"document_pages", "document_chunks"}:
+        if table.name not in {"document_pages", "document_chunks", "document_chunk_embeddings", "document_embedding_generations"}:
             assert "TIMESTAMP WITH TIME ZONE" in ddl
             assert "DEFAULT now()" in ddl
         assert "PRIMARY KEY" in ddl
         for constraint in table.constraints:
+            if constraint.name == "ck_document_chunk_embeddings_sqlite_vector_dimensions":
+                assert constraint.name not in ddl
+                continue
             assert constraint.name in ddl
             if isinstance(constraint, CheckConstraint):
                 assert "CHECK" in ddl
@@ -365,7 +368,7 @@ def test_relationships_resolve_without_overlaps_or_warnings():
             assert mapper.relationships[name].back_populates == back
 
 
-@pytest.mark.parametrize("module", ["user", "workspace", "workspace_member", "document", "file_cleanup_task", "document_page", "document_chunk"])
+@pytest.mark.parametrize("module", ["user", "workspace", "workspace_member", "document", "file_cleanup_task", "document_page", "document_chunk", "document_embedding"])
 def test_model_import_does_not_load_settings_or_connect(module):
     code = f"""
 from unittest.mock import patch
@@ -375,7 +378,7 @@ with patch('sqlalchemy.create_engine', side_effect=AssertionError('engine create
     __import__('app.models.{module}')
     from app.db.base import Base
     configure_mappers()
-    assert len(Base.metadata.tables) == 8
+    assert len(Base.metadata.tables) == 10
 """
     completed = subprocess.run([sys.executable, "-W", "error", "-c", code], capture_output=True, text=True)
     assert completed.returncode == 0, completed.stderr

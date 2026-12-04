@@ -774,3 +774,17 @@ Owner/Admin/Editor 可生成，Viewer 也可读取。相同来源和配置复用
 来源或配置变化需要原子重建。旧分页版本明确失效。重新解析后旧结果不可作为有效结果读取。
 参数、限制、错误码、事务及迁移回退见 [Chunk 设计与运行说明](docs/document-chunks.md)。
 本轮不连接真实 PostgreSQL，不新增前端，不运行 Embedding、LLM 或 RAG。
+
+
+## Stage 05B: source-bound document embeddings (offline implementation)
+
+DashScope text-embedding-v4, 1024-dimensional pgvector storage, bounded opt-in
+HTTP generation and safe authenticated metadata reads are implemented. Generation
+is disabled by default and sends chunk text externally only after explicit server
+configuration. See [document embeddings](docs/document-embeddings.md) for privacy,
+limits, model/version identity, migration prerequisites and API contracts.
+
+Migration 0006 requires an operator-enabled vector extension in trusted public;
+application code does not install it. Real PostgreSQL/pgvector, supplier API,
+retrieval quality, performance and deployment acceptance remain unverified.
+Stage 05C retrieval and RAG are not implemented.

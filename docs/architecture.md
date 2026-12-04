@@ -569,3 +569,23 @@ resolves the actual database state. No file lease or cleanup protocol changes ar
 The frontend remains byte-identical to the final Stage 04D pagination review evidence;
 its historical 26 browser passes and static/build checks are reused only after fingerprint comparison.
 Full contracts, resource rationale and downgrade/rebuild instructions: [document chunks](document-chunks.md).
+
+
+## Stage 05B embedding publication
+
+`document_embedding_generations` retains one source/model/config-bound result per
+document; `document_chunk_embeddings` binds chunk ID + document + chunk version
+to that result with composite foreign keys. PostgreSQL uses public.VECTOR(1024),
+with explicit SQLite JSON adaptation only in offline tests. Revision 0006 adds
+these tables and the necessary unique chunk identity/version key; 0001-0005 are
+unchanged. No extension installation or ANN index is automatic.
+
+Generation reuses Stage 05A source validation and User -> Workspace -> Member ->
+Document locks. The bounded snapshot is materialized before releasing its
+session; opt-in DashScope HTTPS batches run without a DB connection. Final
+revalidation and publication are atomic, source/config/result-version fenced,
+and commit-unknown failures perform no compensating deletion. Chunk rebuild
+invalidates embedding generations in its own transaction, including zero rows.
+GET exposes safe metadata and checks source/completeness/config without calling
+the provider. Detailed contracts and unverified native/production boundaries are
+in [document embeddings](document-embeddings.md).

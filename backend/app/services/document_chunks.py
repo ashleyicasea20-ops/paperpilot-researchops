@@ -13,7 +13,7 @@ from app.chunking.errors import ChunkError
 from app.chunking.splitter import Page, SPLITTER_VERSION, config_fingerprint, fingerprint, split_pages
 from app.core.authorization import Permission
 from app.db.workspace_session import workspace_write_session, WorkspaceCommitUnknownError
-from app.models import DocumentPage, DocumentChunk, DocumentChunkGeneration
+from app.models import DocumentEmbeddingGeneration, DocumentPage, DocumentChunk, DocumentChunkGeneration
 from app.schemas.document_chunk import ChunkPage, ChunkResponse, ChunkSummary
 from app.services.document_parsing import _document, _ready
 from app.services.workspace_access import lock_workspace_permission
@@ -107,6 +107,8 @@ def generate_chunks(subject, workspace_id, document_id):
                 return _summary(generation, True)
             if (generation.result_version if generation else None) != expected:
                 raise ChunkError("chunk_result_changed")
+            # A chunk rebuild invalidates embeddings even for a zero-chunk generation.
+            session.execute(delete(DocumentEmbeddingGeneration).where(DocumentEmbeddingGeneration.document_id == document_id))
             session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
             if generation is None:
                 generation = DocumentChunkGeneration(document_id=document_id)
