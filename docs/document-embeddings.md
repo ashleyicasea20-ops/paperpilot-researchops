@@ -247,6 +247,12 @@ API key, internal parse run, storage key, private deployment identity or text.
 
 ## Validation boundary and Stage 05C contract
 
+Historical scope: this section records Stage 05B's original offline implementation
+boundary. Its "No retrieval API is implemented here" refers to Stage 05B. Current
+retrieval and its separate validation limits are documented in
+[Stage 05C semantic search](semantic-search.md); later Stage 05B acceptance is
+summarized in the README's current status table.
+
 Pinned additions are pgvector==0.4.2 and numpy==2.4.0 in an isolated Python 3.11.6
 environment; existing httpx==0.28.1, SQLAlchemy==2.1.8 and psycopg==3.3.9 remain.
 No OpenAI SDK or ML framework is introduced. Official pgvector 0.8.2 documents
