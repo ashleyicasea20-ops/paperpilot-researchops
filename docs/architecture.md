@@ -631,3 +631,24 @@ invalidates embedding generations in its own transaction, including zero rows.
 GET exposes safe metadata and checks source/completeness/config without calling
 the provider. Detailed contracts and unverified native/production boundaries are
 in [document embeddings](document-embeddings.md).
+
+
+## Stage 05D stateless trusted RAG
+
+Stage 05C merged in PR #20; baseline main is 90c11102e8ac15496059f5452a4f6d3b66f924a1.
+POST /api/v1/workspaces/{workspace_id}/qa reuses production JWT and RESOURCE_READ,
+then the existing Search service. An internal snapshot handoff is captured in the
+same transaction as ranking; the public Search API remains unchanged.
+
+Search releases its DB connection before query embedding. QA builds a bounded JSON
+context and deterministic source mapping, rechecks authority/source/generation/config
+in a short transaction, releases it, then runs an independent opt-in DeepSeek JSON
+completion. Strict output/citation validation and another short transaction prevent
+publication of revoked, deleted, replaced or semantically incompatible sources.
+Citations are server-owned SearchHit DTOs; generated metadata is never accepted.
+
+Two process-local chat admission slots reuse the embedding owned-worker drain lease;
+timeouts do not release admission before actual provider/executor cleanup. There are
+no new tables, migrations, dependencies or persisted questions/answers. Fake provider
+and MockTransport tests are offline evidence, not real Chat or PostgreSQL QA acceptance.
+Full limits, errors, cancellation boundaries and examples: [RAG API](rag-question-answering.md).

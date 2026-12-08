@@ -105,7 +105,23 @@ def _rank(session, workspace_id, candidates, query_vector, top_k):
     return session.execute(build_search_query(workspace_id, candidates, query_vector, top_k)).mappings()
 
 
+@dataclass(frozen=True)
+class SearchSnapshot:
+    response: SearchResponse
+    scope: tuple
+    config_fingerprint: str
+
+
 def search(subject, workspace_id, request):
+    return _search(subject, workspace_id, request).response
+
+
+def search_with_snapshot(subject, workspace_id, request):
+    """Internal RAG handoff captured in the same transaction as ranking."""
+    return _search(subject, workspace_id, request)
+
+
+def _search(subject, workspace_id, request):
     if not embeddings.GENERATION_SLOTS.acquire(blocking=False):
         raise EmbeddingError("embedding_generation_busy", 429)
     lease = GenerationLease(embeddings.GENERATION_SLOTS)
@@ -114,7 +130,7 @@ def search(subject, workspace_id, request):
         with workspace_write_session() as session:
             before = _snapshot(session, subject, workspace_id, request.document_ids, cfg)
             if not before[1]:
-                return SearchResponse(workspace_id=workspace_id, top_k=request.top_k, hits=[])
+                return SearchSnapshot(SearchResponse(workspace_id=workspace_id, top_k=request.top_k, hits=[]), before, cfg.fingerprint)
         cfg.require_enabled()
         vectors = run_provider([request.query], cfg, embeddings.get_provider(cfg), lease)
         if not isinstance(vectors, list) or len(vectors) != 1:
@@ -138,7 +154,7 @@ def search(subject, workspace_id, request):
             response = SearchResponse(workspace_id=workspace_id, top_k=request.top_k, hits=hits)
             if len(response.model_dump_json().encode('utf-8')) > MAX_RESPONSE_BYTES:
                 raise SearchError("search_response_limit", 413)
-        return response
+        return SearchSnapshot(response, current, cfg.fingerprint)
     except WorkspaceCommitUnknownError:
         raise SearchError("search_transaction_unavailable", 503) from None
     finally:
