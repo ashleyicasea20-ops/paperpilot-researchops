@@ -174,6 +174,11 @@ This is a scheduler-dependent application wait, not an OS-level hard deadline.
 Python cannot interrupt stuck kernel calls or an extension retaining the GIL.
 """
     job = _ProviderJob(texts, settings, provider, lease)
+    return run_job(job, lease)
+
+
+def run_job(job, lease):
+    """Shared bounded wait/drain for embedding and chat provider jobs."""
     lease.start_worker()
     try:
         worker = Thread(target=job.run, name="paperpilot-embedding-provider", daemon=False)
