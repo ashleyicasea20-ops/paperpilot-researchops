@@ -1,5 +1,17 @@
 # PaperPilot ResearchOps
 
+当前进度（Stage 05C-2R 独立审核修复）：Stage 05B 已由 PR #19 合并，main 基线为
+`d046c0539009f96ec1e77cb1da7d121ac6462ab1`。其历史原生验收为 18/18 独立组、
+115 项断言（103 组内、12 清理/最终状态），使用 Fake Provider；另一次独立真实
+DashScope 验收完成 1 次请求、3 条合成文本、1024 维持久化及复用。这些不是本轮重测结果。
+
+新增 `POST /api/v1/workspaces/{workspace_id}/search`，支持 RESOURCE_READ、
+有界有效候选、事务外单条 Query Embedding、最终权限/来源复核和 pgvector 精确 Top-K。
+详见 [语义检索 API](docs/semantic-search.md)。05C-1 独立审核为 CONDITIONAL PASS，
+本轮处理三项 P2 和两项 P3，修复交付等待独立复审；真实 PostgreSQL 检索执行和
+真实 Query 模型验收尚未完成，尚未实现 RAG。
+下面保留各阶段原有历史说明及当时验证边界。
+
 PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全栈平台。Stage 02C 已完成 Alembic 迁移体系、独立测试库演练及本地 PostgreSQL 开发数据库的初始迁移。历史验收时本地 `paperpilot_dev/public` 已应用 revision `20261120_0001`，包含三张业务表和 Alembic 版本表；Stage 04C 已通过 PR #16 合并并将源码 head 扩展到 `20261203_0004`，本轮未连接数据库或应用新 revision，不代表实际环境或云端生产已升级。
 
 ## 阶段状态
@@ -21,8 +33,10 @@ PaperPilot ResearchOps 是面向 AI 科研工作流与实验智能管理的全�
 | Stage 04B | 已通过独立复审并经 PR #15 合并；安全上传和可恢复清理已交付 |
 | Stage 04C | 已通过独立审核并经 PR #16 合并；逐页文本解析、页码及状态恢复已交付 |
 | Stage 04D | 已通过独立审核并经 PR #17 合并；文献库和前端工作台已交付 |
-| Stage 05A | 逐页确定性 Chunk、来源版本和持久化 API；本轮离线开发，待独立审核 |
-| 下一阶段 | Stage 05B 未开始 |
+| Stage 05A | 已完成：逐页确定性 Chunk、来源版本及持久化 API |
+| Stage 05B | 已完成独立审核、原生 PostgreSQL/pgvector 验收、真实最小模型验收及 PR #19 合并 |
+| Stage 05C | 离线开发及独立审核问题修复；等待独立复审，原生 PostgreSQL 检索和真实 Query 验收未完成 |
+| 下一阶段 | Stage 05D 尚未开始 |
 | 后续阶段 | 邀请接受、所有权转移、邮箱归属验证、PDF 文献与资源隔离 |
 
 注册和登录是两次独立请求。后端已接入正式 Workspace CRUD、成员管理和 PDF 上传 API；Stage 04D 增加文献列表、详情、下载及删除 API 和前端工作台；前端成员管理页面仍未实现。
@@ -777,6 +791,10 @@ Owner/Admin/Editor 可生成，Viewer 也可读取。相同来源和配置复用
 
 
 ## Stage 05B: source-bound document embeddings (offline implementation)
+
+以下保留 05B 离线开发时的历史范围和当时验证边界，末尾的未验收/未实现说明
+不代表当前阶段状态。05B 后续验收与 PR 合并状态见顶部阶段表；当前检索实现
+及其尚未验证范围见 [Stage 05C](docs/semantic-search.md)。
 
 DashScope text-embedding-v4, 1024-dimensional pgvector storage, bounded opt-in
 HTTP generation and safe authenticated metadata reads are implemented. Generation

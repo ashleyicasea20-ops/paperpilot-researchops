@@ -2,7 +2,8 @@
 import asyncio
 import json
 import time
-from threading import Event, Timer
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 import pytest
 from sqlalchemy import event
 from app.embeddings.errors import EmbeddingError
@@ -15,7 +16,9 @@ def test_service_executor_timeout_returns_before_blocker_finishes(embeddings,mon
     e=embeddings;did=e.create(('text',))
     if existing:assert e.call(did).status_code==200
     before=e.state(did)
-    cfg=e.cfg.model_copy(update={'total_deadline_seconds':0.05,'model_revision':'app-v2' if existing else 'app-v1'})
+    # Allow real worker startup, then prove return-before-drain via Events.
+    # A 50ms budget can expire before the executor enters under suite load.
+    cfg=e.cfg.model_copy(update={'total_deadline_seconds':3.0,'model_revision':'app-v2' if existing else 'app-v1'})
     monkeypatch.setattr(service,'get_embedding_settings',lambda:cfg)
     release=Event();started=Event();finished=Event();active=[0];observed=[]
     engine=e.factory.kw['bind']
@@ -24,7 +27,7 @@ def test_service_executor_timeout_returns_before_blocker_finishes(embeddings,mon
     event.listen(engine,'checkout',checkout);event.listen(engine,'checkin',checkin)
     def block():
         observed.append(active[0]);started.set()
-        try:assert release.wait(2)
+        try:assert release.wait(10)
         finally:finished.set()
     class Blocking:
         identity=cfg.identity
@@ -32,18 +35,20 @@ def test_service_executor_timeout_returns_before_blocker_finishes(embeddings,mon
             await asyncio.get_running_loop().run_in_executor(None,block)
             return [[1.0]*1024 for _ in texts]
     monkeypatch.setattr(service,'get_provider',lambda _:Blocking())
-    timer=Timer(0.35,release.set);timer.start()
+    caller=ThreadPoolExecutor(max_workers=1)
+    start=time.perf_counter();future=caller.submit(e.call,did)
     try:
-        start=time.perf_counter();response=e.call(did);elapsed=time.perf_counter()-start
-        print('P2_SERVICE_TIMING='+json.dumps({'existing_result':existing,'deadline_seconds':0.05,'blocker_release_seconds':0.35,'sync_service_return_seconds':elapsed,'returned_while_executor_active':not finished.is_set(),'status':response.status_code}))
+        assert started.wait(5), 'Provider executor did not enter the controlled wait'
+        response=future.result(timeout=5);elapsed=time.perf_counter()-start
+        print('P2_SERVICE_TIMING='+json.dumps({'existing_result':existing,'deadline_seconds':cfg.total_deadline_seconds,'blocker_release':'after response assertions','sync_service_return_seconds':elapsed,'returned_while_executor_active':not finished.is_set(),'status':response.status_code}))
         assert started.is_set() and response.status_code==504,response.text
         assert response.json()=={'detail':'embedding_provider_timeout'}
         assert e.state(did)==before
         assert observed==[0] and active[0]==0
-        assert elapsed<0.25,'Synchronous service waited for executor drain'
+        assert future.done() and not release.is_set(),'Synchronous service waited for executor drain'
         assert not finished.is_set()
     finally:
-        release.set();timer.join();assert finished.wait(2)
+        release.set();caller.shutdown(wait=True,cancel_futures=True);assert finished.wait(2)
         event.remove(engine,'checkout',checkout);event.remove(engine,'checkin',checkin)
         # Resource recovery must be true even when an assertion fails.
         deadline=time.monotonic()+2

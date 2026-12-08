@@ -1,5 +1,47 @@
 # PaperPilot ResearchOps Architecture
 
+## Stage 05C bounded retrieval
+
+Stage 05C-1 received CONDITIONAL PASS in independent review. Stage 05C-2R
+addresses its three P2 and two P3 findings; independent re-review is pending.
+
+The authenticated search router enforces a streamed 16 KiB body limit before
+JSON parsing and uses strict public request/response schemas. The service checks
+RESOURCE_READ and scoped counts under User → Workspace → Member → sorted Document
+locks, reuses full Stage 05B source/chunk/embedding validation and records only
+bounded IDs, result versions and input fingerprints. Sessions/connections close
+before the singleton query embedding runs through the shared bounded provider
+runtime and its two-owner admission lease.
+
+Before full source validation in each transaction, a scoped database aggregate
+of actual DocumentPage row count and sum(length(text)) caps cumulative source
+work at 4096 pages and 8,000,000 Unicode code points. This includes stale sources
+and documents with no embedding generation; no page text is fetched to count it.
+Declared parse metadata alone cannot bypass this preflight. Existing per-document
+count/lineage/fingerprint/slice checks still run for scopes within the budget.
+Overflow is fixed search_scope_limit (413), without silent scope truncation.
+
+The final short transaction repeats authorization and source checks, fences scope
+and semantic configuration changes, then executes a Workspace-bound native
+pgvector cosine-distance statement restricted to exact document/version tuples.
+SQL orders and limits before response materialization. No production Python
+ranking fallback exists. Traceable excerpts have exact code-point offsets and
+strict UTF-8/serialized response bounds. Errors use ProtectedRoute redaction and
+no-store responses. No new table, migration, query persistence or ANN index exists.
+See [semantic search](semantic-search.md) for all limits and error codes.
+
+Current evidence is offline ASGI/SQLite/Fake Provider/MockTransport and production
+SQL compilation. Native search execution/locking, real query embedding, retrieval
+quality, performance and deployment require future explicit acceptance. Stage
+05B's historical native and real-document-embedding evidence is separate.
+
+Search-level interruption tests exercise the real provider worker and two-owner
+lease, with no final transaction after foreground interruption. The synchronous
+HTTP route has no disconnect-to-worker cancellation mechanism: an ASGI disconnect
+available after body parsing need not be consumed while the sync handler runs.
+Started work remains bounded by the existing provider deadline/admission rules;
+no immediate disconnect cancellation or OS hard deadline is promised.
+
 ## Stage 02C status: local database infrastructure complete
 
 Stage 01 completed the frontend/backend foundation. Stage 02A established synchronous PostgreSQL connectivity, Settings, session lifecycle management, and readiness. Stage 02B added User, Workspace, and WorkspaceMember ORM definitions. Stage 02C completed Alembic configuration and initial revision 20261120_0001 and recorded an approved local migration and isolated rehearsal. Stage 03A added registration, Stage 03B added login, Stage 03C-1 added identity/RBAC, and Stage 03C-2 added production Workspace CRUD. Stage 03C-3 adds member list/add/role-change/remove APIs using that same schema. Stages 03C-2/3 do not inspect or mutate the actual PostgreSQL environment. Ownership transfer, invitations/acceptance, mailbox verification and PDF/resource isolation remain future work.
