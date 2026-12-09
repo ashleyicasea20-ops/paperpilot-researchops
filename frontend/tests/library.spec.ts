@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 const API = "http://127.0.0.1:8766";
 async function login(page: Page, role = "owner") {
-  await page.goto("/");
+  await page.goto("/legacy-library");
   await page.getByLabel("邮箱", { exact: true }).fill(role + "@example.test");
   await page.getByLabel("密码", { exact: true }).fill("Synthetic-Only");
   await page.getByRole("button", { name: "登录工作台" }).click();
@@ -122,7 +122,7 @@ test("no text, failure retry, safe filename rendering and memory-only session", 
 
 test("create workspace, empty state, keyboard confirmation and responsive bounds", async ({ page, request }, info) => {
   await request.post(API + "/__test__/settings", { data: { empty: true } });
-  await page.goto("/");
+  await page.goto("/legacy-library");
   await page.getByLabel("邮箱", { exact: true }).fill("owner@example.test");
   await page.getByLabel("密码", { exact: true }).fill("Synthetic-Only");
   await page.getByRole("button", { name: "登录工作台" }).click();

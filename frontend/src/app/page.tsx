@@ -1,5 +1,5 @@
-import { LibraryApp } from "@/app/components/library-app";
+import { ResearchApp } from "@/app/components/research-workbench";
+export default function Home() { return <ResearchApp view="Dashboard" />; }
 
-export default function Home() {
-  return <LibraryApp />;
-}
+// These routes are intentionally gated by memory-only client authentication.
+export const instant = false;
