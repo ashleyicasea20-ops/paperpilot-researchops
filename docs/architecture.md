@@ -652,3 +652,17 @@ timeouts do not release admission before actual provider/executor cleanup. There
 no new tables, migrations, dependencies or persisted questions/answers. Fake provider
 and MockTransport tests are offline evidence, not real Chat or PostgreSQL QA acceptance.
 Full limits, errors, cancellation boundaries and examples: [RAG API](rag-question-answering.md).
+
+
+## Stage 06 frontend workbench
+
+Next App Router static pages share a client ResearchProvider for memory-only auth and workspace scope.
+The existing scoped ApiClient is reused, with pre-fetch layout-effect activation, generation fences,
+per-operation abort/deadline and no retry. Explicit workspace/session changes dispose old clients and
+remount keyed page state. No backend, database schema, provider or authorization change is needed.
+Library processing uses existing parse/chunks/embeddings APIs. Search and Assistant preserve null versus
+empty document scopes and UTF-8 budgets. Server-owned citation mapping links React-text answers to source
+metadata and authenticated Blob PDF snapshots with cleanup; no active Markdown or provider credentials.
+The original library remains at /legacy-library; test-only loopback fixtures extend its existing Mock API.
+See [the frontend runbook](frontend-research-workbench.md) for actual API contracts, role matrix, routing,
+state lifetimes, test commands, preview setup and unverified live integration boundaries.

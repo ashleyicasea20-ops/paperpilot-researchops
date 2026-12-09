@@ -36,6 +36,7 @@ export class ApiClient {
   private generation = 0;
   private controllers = new Set<AbortController>();
   constructor(private token = "", private unauthorized: () => void = () => {}, private transport: typeof fetch = (...args) => fetch(...args)) {}
+  setUnauthorized(handler: () => void) { this.unauthorized = handler; }
   activate() { this.generation++; this.active = true; }
   dispose() { this.active = false; this.generation++; for (const c of this.controllers) c.abort(); this.controllers.clear(); }
   private current(generation: number) {
@@ -87,8 +88,8 @@ export class ApiClient {
       try { return await r.json() as T; } catch { throw new ApiError(502); }
     });
   }
-  blob(path: string): Promise<Blob> {
-    return this.run(path, { timeoutMs: 120000 }, async (r) => {
+  blob(path: string, options: Options = {}): Promise<Blob> {
+    return this.run(path, { timeoutMs: 120000, ...options }, async (r) => {
       if (!r.headers.get("content-type")?.startsWith("application/pdf")) throw new ApiError(502);
       return r.blob();
     });

@@ -1,5 +1,8 @@
 # PaperPilot ResearchOps
 
+Stage 06 frontend workbench: unified account/workspace navigation, Dashboard, Library processing, Semantic Search, AI Assistant with citations and authenticated PDF snapshots, Members and Settings. Stage 05D merged via PR #21; Stage 06 baseline `a7a541c9945218566d25fb25e7c5817a1bed7b72`. See [frontend workflow, architecture and test instructions](docs/frontend-research-workbench.md). Stage 06 validation uses isolated Mock services; no historical model budget or acceptance database is reused. Earlier stage descriptions below retain their original historical scope.
+
+
 当前进度（Stage 05D 离线开发）：Stage 05C 已通过 PR #20 正式合并，
 main / 05D 基线为 `90c11102e8ac15496059f5452a4f6d3b66f924a1`。
 05C 历史独立复审、原生 PostgreSQL 检索及最小真实 DashScope 验收已完成；本轮不重复运行。

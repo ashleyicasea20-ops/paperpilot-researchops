@@ -8,7 +8,7 @@ async function seed(request: APIRequestContext, count: number) {
   expect(response.ok()).toBe(true);
 }
 async function login(page: Page) {
-  await page.goto("/");
+  await page.goto("/legacy-library");
   await page.getByLabel("邮箱", { exact: true }).fill("owner@example.test");
   await page.getByLabel("密码", { exact: true }).fill("Synthetic-Only");
   await page.getByRole("button", { name: "登录工作台" }).click();
