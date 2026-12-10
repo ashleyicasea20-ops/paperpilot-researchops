@@ -16,11 +16,37 @@ x-backend-env: &backend-env
   PAPERPILOT_EMBEDDING_MAX_RETRIES: "0"
   DASHSCOPE_API_KEY_FILE: /run/secrets/dashscope_key
   PAPERPILOT_CHAT_ENABLED: ${CHAT_ENABLED:-false}
-  PAPERPILOT_CHAT_MAX_OUTPUT_TOKENS: "512"
+  PAPERPILOT_CHAT_MAX_OUTPUT_TOKENS: ${MODEL_OUTPUT_TOKENS:-512}
   DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek_key
   CORS_ORIGINS: ${CORS_ORIGINS:-}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set allowed hosts}
   PAPERPILOT_RUNTIME: production
+  PAPERPILOT_DEPLOYMENT_PROJECT: ${COMPOSE_PROJECT_NAME:?Set project}
+  PAPERPILOT_DEPLOYMENT_ID: ${PAPERPILOT_DEPLOYMENT_ID:-uninitialized}
+  PAPERPILOT_RECOVERY_STATE_DIR: /run/paperpilot-recovery
+  PAPERPILOT_ADMISSION_ENABLED: "true"
+  PAPERPILOT_ADMISSION_REGISTRATION: ${REGISTRATION_MODE:-closed}
+  PAPERPILOT_ADMISSION_REAL_MODELS: ${REAL_MODELS_ENABLED:-false}
+  PAPERPILOT_ADMISSION_USER_EMBEDDING: ${USER_EMBEDDING_CALLS:-20}
+  PAPERPILOT_ADMISSION_USER_CHAT: ${USER_CHAT_CALLS:-5}
+  PAPERPILOT_ADMISSION_GLOBAL_EMBEDDING: ${GLOBAL_EMBEDDING_CALLS:-200}
+  PAPERPILOT_ADMISSION_GLOBAL_CHAT: ${GLOBAL_CHAT_CALLS:-30}
+  PAPERPILOT_ADMISSION_LIFETIME_CALLS: ${LIFETIME_MODEL_CALLS:-1000}
+  PAPERPILOT_ADMISSION_DAILY_INPUT_BYTES: ${DAILY_MODEL_INPUT_BYTES:-2000000}
+  PAPERPILOT_ADMISSION_REQUEST_INPUT_BYTES: ${MODEL_INPUT_BYTES:-65536}
+  PAPERPILOT_ADMISSION_MAX_OUTPUT_TOKENS: ${MODEL_OUTPUT_TOKENS:-512}
+  PAPERPILOT_ADMISSION_CONCURRENT_CALLS: ${MODEL_CONCURRENT_CALLS:-2}
+  PAPERPILOT_ADMISSION_RATE_WINDOW_SECONDS: ${RATE_WINDOW_SECONDS:-60}
+  PAPERPILOT_ADMISSION_RATE_MAX_ROWS: ${RATE_MAX_ROWS:-10000}
+  PAPERPILOT_ADMISSION_RATE_UPLOAD: ${RATE_UPLOAD:-5}
+  PAPERPILOT_ADMISSION_RATE_PARSE: ${RATE_PARSE:-5}
+  PAPERPILOT_ADMISSION_RATE_EMBEDDING: ${RATE_EMBEDDING:-5}
+  PAPERPILOT_ADMISSION_RATE_SEARCH: ${RATE_SEARCH:-15}
+  PAPERPILOT_ADMISSION_RATE_QA: ${RATE_QA:-5}
+  PAPERPILOT_ADMISSION_RATE_REGISTER: ${RATE_REGISTER:-3}
+  PAPERPILOT_ADMISSION_RATE_LOGIN: ${RATE_LOGIN:-10}
+  PAPERPILOT_ADMISSION_TRUSTED_PROXIES: ${CADDY_APP_IP:-172.30.71.10}/32
+
 
 services:
   postgres:
@@ -83,7 +109,13 @@ services:
     build: {context: ., dockerfile: backend/Dockerfile, target: production}
     environment: *backend-env
     secrets: [db_app_password, jwt_secret, dashscope_key, deepseek_key]
-    volumes: [private_pdf:/private]
+    volumes:
+      - private_pdf:/private
+      - type: bind
+        source: ./.runtime/recovery/${COMPOSE_PROJECT_NAME:?Set project}
+        target: /run/paperpilot-recovery
+        read_only: true
+        bind: {create_host_path: false}
     networks: [database, app, egress]
     depends_on:
       postgres: {condition: service_healthy}
@@ -115,7 +147,9 @@ services:
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     ports: ["127.0.0.1:${HTTP_PORT:-8080}:8080"]
     volumes: [./deploy/Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
-    networks: [app, egress]
+    networks:
+      app: {ipv4_address: "${CADDY_APP_IP:-172.30.71.10}"}
+      egress: {}
     depends_on: {frontend: {condition: service_healthy}, backend: {condition: service_healthy}}
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -132,7 +166,10 @@ services:
 
 networks:
   database: {internal: true}
-  app: {internal: true}
+  app:
+    internal: true
+    ipam:
+      config: [{subnet: "${APP_SUBNET:-172.30.71.0/24}"}]
   egress: {}
 volumes:
   pgdata: {}

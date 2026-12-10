@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import BoundedSemaphore, Event, Lock, Thread
 from time import monotonic
 from app.embeddings.errors import EmbeddingError
+from app.admission.config import AdmissionError
 from app.embeddings.provider import generate_vectors
 
 logger = logging.getLogger(__name__)
@@ -123,6 +124,8 @@ class _ProviderJob:
             self.result = loop.run_until_complete(self.task)
         except (asyncio.CancelledError, TimeoutError):
             self.error = EmbeddingError("embedding_provider_timeout", 504)
+        except AdmissionError as error:
+            self.error = error
         except EmbeddingError as error:
             self.error = EmbeddingError(error.code, error.status)
         except BaseException:

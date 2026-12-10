@@ -116,12 +116,12 @@ def search(subject, workspace_id, request):
     return _search(subject, workspace_id, request).response
 
 
-def search_with_snapshot(subject, workspace_id, request):
+def search_with_snapshot(subject, workspace_id, request, reservation=None):
     """Internal RAG handoff captured in the same transaction as ranking."""
-    return _search(subject, workspace_id, request)
+    return _search(subject, workspace_id, request, operation="rag_query",reservation=reservation)
 
 
-def _search(subject, workspace_id, request):
+def _search(subject, workspace_id, request, operation="search_query",reservation=None):
     if not embeddings.GENERATION_SLOTS.acquire(blocking=False):
         raise EmbeddingError("embedding_generation_busy", 429)
     lease = GenerationLease(embeddings.GENERATION_SLOTS)
@@ -132,7 +132,8 @@ def _search(subject, workspace_id, request):
             if not before[1]:
                 return SearchSnapshot(SearchResponse(workspace_id=workspace_id, top_k=request.top_k, hits=[]), before, cfg.fingerprint)
         cfg.require_enabled()
-        vectors = run_provider([request.query], cfg, embeddings.get_provider(cfg), lease)
+        from app.admission.providers import GuardedEmbedding
+        vectors = run_provider([request.query], cfg, GuardedEmbedding(subject,workspace_id,operation,embeddings.get_provider(cfg),cfg,reservation=reservation), lease)
         if not isinstance(vectors, list) or len(vectors) != 1:
             raise EmbeddingError("embedding_provider_invalid_response", 502)
         query_vector = vector(vectors[0])

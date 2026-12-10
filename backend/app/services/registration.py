@@ -50,15 +50,22 @@ def register_user(session: Session, request: RegisterRequest) -> UserResponse:
     failure = RegistrationFailed()
     dialect = None
     try:
+        from app.admission.service import redeem,account_for_invite
+        from app.admission.config import AdmissionError
         dialect = session.get_bind().dialect.name
+        invite = redeem(session,request.invite_code)
         user = User(email=str(request.email), password_hash=hash_password(request.password.get_secret_value()))
         session.add(user)
         session.flush()
+        account_for_invite(session,user.id,invite)
         response = UserResponse.model_validate(user)
         session.commit()
         return response
     except Exception as exc:
-        if isinstance(exc, IntegrityError):
+        from app.admission.config import AdmissionError
+        if isinstance(exc, AdmissionError):
+            failure = exc
+        elif isinstance(exc, IntegrityError):
             if is_email_conflict(exc, dialect):
                 failure = EmailAlreadyRegistered()
         elif is_database_unavailable(exc):

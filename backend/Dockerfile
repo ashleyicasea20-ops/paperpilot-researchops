@@ -14,7 +14,7 @@ CMD ["python", "deploy/entrypoint.py"]
 
 FROM runtime AS acceptance
 COPY backend/tests ./tests
-COPY deploy/manage.py deploy/backup_validation.py ./hostdeploy/
+COPY deploy/manage.py deploy/backup_validation.py deploy/operation_lock.py ./hostdeploy/
 COPY frontend/tests/fixtures /frontend/tests/fixtures
 COPY backend/deploy/offline.py ./deploy/offline.py
 CMD ["python", "deploy/offline.py"]

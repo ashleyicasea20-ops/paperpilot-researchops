@@ -9,16 +9,19 @@ from app.chat.config import get_chat_settings
 from app.uploads.config import get_upload_settings
 
 @pytest.fixture
-def bootstrap(monkeypatch,tmp_path):
+def bootstrap(monkeypatch,tmp_path,recovery_runtime):
     module_path=Path(__file__).parents[1]/'deploy/entrypoint.py'
     spec=importlib.util.spec_from_file_location('container_entrypoint',module_path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     for key in ('DB_PASSWORD_FILE','JWT_SECRET_KEY_FILE','DASHSCOPE_API_KEY','DEEPSEEK_API_KEY','DASHSCOPE_API_KEY_FILE','DEEPSEEK_API_KEY_FILE','NEXT_PUBLIC_TEST_MODE','PAPERPILOT_TEST_MODE','PAPERPILOT_FAKE_PROVIDER','JWT_ISSUER','JWT_AUDIENCE'):
         monkeypatch.delenv(key,raising=False)
+    from app.admission.config import policy
+    monkeypatch.setenv('PAPERPILOT_ADMISSION_TRUSTED_PROXIES','127.0.0.1/32');monkeypatch.setenv('PAPERPILOT_ADMISSION_REGISTRATION','closed');monkeypatch.setenv('PAPERPILOT_ADMISSION_ENABLED','true');policy.cache_clear()
     root=tmp_path/'private';root.mkdir(mode=0o700)
     values=dict(DB_PASSWORD='synthetic-db-password',DB_USER='paperpilot_app',JWT_SECRET_KEY=hashlib.sha256(b'Stage07 synthetic signing material').hexdigest(),PAPERPILOT_RUNTIME='production',ALLOWED_HOSTS='localhost,127.0.0.1',PAPERPILOT_UPLOAD_STORAGE_ROOT=str(root),PAPERPILOT_EMBEDDING_ENABLED='false',PAPERPILOT_CHAT_ENABLED='false')
     for key,value in values.items():monkeypatch.setenv(key,value)
     for fn in (get_settings,get_auth_settings,get_embedding_settings,get_chat_settings,get_upload_settings):fn.cache_clear()
     yield module
+    policy.cache_clear()
     for fn in (get_settings,get_auth_settings,get_embedding_settings,get_chat_settings,get_upload_settings):fn.cache_clear()
 
 def test_private_storage_and_production_startup_without_models(bootstrap):

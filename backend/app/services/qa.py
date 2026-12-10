@@ -79,9 +79,19 @@ def answer_question(subject, workspace_id, request):
     if not CHAT_SLOTS.acquire(blocking=False):
         raise ChatError('qa_generation_busy',429)
     lease = GenerationLease(CHAT_SLOTS)
+    reservations=(None,None)
     try:
         search_request = SearchRequest(query=request.question, top_k=request.top_k, document_ids=request.document_ids)
-        snap = retrieval.search_with_snapshot(subject,workspace_id,search_request)
+        from app.admission import service as admission
+        from app.admission.config import policy
+        if policy().enabled:
+            embedding_cfg=retrieval.embeddings.get_embedding_settings()
+            with workspace_write_session() as session:
+                before=retrieval._snapshot(session,subject,workspace_id,request.document_ids,embedding_cfg)
+            if not before[1]:return QAResponse(status='insufficient_evidence',answer=INSUFFICIENT,citations=[])
+            chat_cfg=get_chat_settings();chat_cfg.require_enabled();embedding_cfg.require_enabled()
+            reservations=admission.reserve_pair(subject,workspace_id,len(request.question.encode('utf-8')),min(policy().request_input_bytes,chat_cfg.max_request_bytes-1024),embedding_cfg,chat_cfg)
+        snap = retrieval.search_with_snapshot(subject,workspace_id,search_request,reservation=reservations[0]) if reservations[0] is not None else retrieval.search_with_snapshot(subject,workspace_id,search_request)
         if not snap.response.hits:
             return QAResponse(status='insufficient_evidence',answer=INSUFFICIENT,citations=[])
         cfg = get_chat_settings()
@@ -96,7 +106,8 @@ def answer_question(subject, workspace_id, request):
         # Bound messages even for custom/fake provider implementations.
         if len(json.dumps(messages,ensure_ascii=False).encode('utf8'))>cfg.max_request_bytes-1024:
             raise ChatError('qa_request_limit',413)
-        raw = run_chat(messages,cfg,get_provider(cfg),lease)
+        from app.admission.providers import GuardedChat
+        raw = run_chat(messages,cfg,GuardedChat(subject,workspace_id,get_provider(cfg),cfg,reservation=reservations[1]),lease)
         result = validate_output(raw,mapping,cfg)
         revalidate(subject,workspace_id,request,snap)
         if get_chat_settings()!=cfg:
@@ -105,4 +116,8 @@ def answer_question(subject, workspace_id, request):
     except WorkspaceCommitUnknownError:
         raise ChatError('qa_transaction_unavailable',503) from None
     finally:
+        from app.admission.service import release_unsent
+        for identifier in reservations:
+            try:release_unsent(identifier)
+            except Exception:pass
         lease.finish_foreground()

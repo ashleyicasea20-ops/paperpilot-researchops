@@ -56,7 +56,7 @@ def execute(folder,tmp_path,fail_import=False,nonempty=False,project='paperpilot
         calls.append('import')
         if fail_import:raise OSError('synthetic import failure')
         written.update(scan(f))
-    def run():return manage.restore_backup(folder,tmp_path/'scratch',project,database,preflight,counts,lambda:written,restore_db,import_pdf,lambda:b'20261203_0006',events.append)
+    def run():return manage.restore_backup(folder,tmp_path/'scratch',project,database,preflight,counts,lambda:written,restore_db,import_pdf,lambda:b'20261210_0007',events.append)
     return run,calls,written,events
 
 @pytest.mark.parametrize('change',['missing_dump_entry','missing_tar_entry','extra','duplicate','list_root','files_list','invalid_sha','invalid_count','invalid_timestamp','missing_dump','missing_tar','mismatch','directory','hardlink','symlink','parent_symlink','truncated','bad_object','oversize'])
@@ -171,9 +171,12 @@ def test_import_failure_reports_partial_and_preserves_backup(backup,tmp_path):
 
 
 def test_export_failure_cannot_publish_success_manifest(tmp_path,monkeypatch):
+    monkeypatch.setattr(manage,'ROOT',tmp_path/'checkout');manage.ROOT.mkdir()
     folder=tmp_path/'incomplete';cfg=tmp_path/'config.env';cfg.write_text('synthetic')
     monkeypatch.setattr(sys,'argv',['manage.py','backup','--project','paperpilot-target','--env-file',str(cfg),'--backup-dir',str(folder)])
-    monkeypatch.setattr(manage.subprocess,'check_output',lambda *a,**k:json.dumps({'name':'paperpilot-target','services':{'postgres':{'environment':{'POSTGRES_DB':'paperpilot_stage07'}}}}).encode())
+    from tests.recovery_helpers import operation_config,initialized
+    initialized(manage.ROOT,'paperpilot-target')
+    monkeypatch.setattr(manage.subprocess,'check_output',lambda *a,**k:json.dumps(operation_config(manage.ROOT,'paperpilot-target','paperpilot_stage07')).encode())
     monkeypatch.setattr(manage,'private_directory',lambda p:None)
     def command(args,**kw):
         if 'export' in args:

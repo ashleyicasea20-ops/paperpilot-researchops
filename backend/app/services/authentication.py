@@ -66,14 +66,18 @@ def _verify_stored_password(password: str, encoded_hash: str) -> bool:
 
 
 def authenticate_user(request: LoginRequest) -> UUID:
+    from app.admission.models import AccountGrant
+    from app.admission.service import aware,now
     with auth_read_session() as session:
         credentials = session.execute(
-            select(User.id, User.is_active, User.password_hash)
+            select(User.id, User.is_active, User.password_hash,AccountGrant.expires_at.label("demo_expires_at"),AccountGrant.revoked.label("demo_revoked"))
+            .outerjoin(AccountGrant,AccountGrant.user_id==User.id)
             .where(func.lower(User.email) == request.email)
         ).one_or_none()
 
     password = request.password.get_secret_value()
-    if credentials is None or not credentials.is_active:
+    demo_invalid=credentials is not None and (credentials.demo_revoked is True or (credentials.demo_expires_at is not None and aware(credentials.demo_expires_at)<=now()))
+    if credentials is None or not credentials.is_active or demo_invalid:
         verify_password(password, DUMMY_PASSWORD_HASH)
         raise InvalidCredentials
     if not _verify_stored_password(password, credentials.password_hash):
@@ -90,8 +94,14 @@ def require_active_identity(session: Session, subject: UUID) -> AuthenticatedIde
         user_id = session.scalar(select(User.id).where(*_active_account(subject)))
     if user_id is None:
         raise InvalidAccessToken
+    from app.admission.models import AccountGrant
+    from app.admission.service import aware,now
+    grant=session.get(AccountGrant,subject)
+    if grant and (grant.revoked or aware(grant.expires_at)<=now()):raise InvalidAccessToken
     return AuthenticatedIdentity(user_id)
 
 
 def get_active_user(session: Session, user_id: UUID) -> User | None:
+    try:require_active_identity(session,user_id)
+    except InvalidAccessToken:return None
     return session.scalar(select(User).where(*_active_account(user_id)))

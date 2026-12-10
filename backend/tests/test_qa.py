@@ -211,3 +211,15 @@ def test_chat_busy_no_expensive_work(qa):
         assert qa.call({'question':'q'}).status_code==429
         assert not qa.fake.calls and not qa.s.e.fake.calls
     finally:CHAT_SLOTS.release();CHAT_SLOTS.release()
+
+
+@pytest.fixture(autouse=True)
+def isolated_transport_development_policy(monkeypatch):
+    # These pre-existing tests exercise mocked HTTP/SQLite, not admission.
+    # Production and acceptance admission are tested in test_admission(_pg).
+    from app.admission.config import policy
+    monkeypatch.setenv('PAPERPILOT_RUNTIME','development')
+    monkeypatch.setenv('PAPERPILOT_ADMISSION_ENABLED','false')
+    policy.cache_clear()
+    yield
+    policy.cache_clear()
