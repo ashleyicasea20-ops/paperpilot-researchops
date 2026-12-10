@@ -17,7 +17,7 @@ def main():
         command.upgrade(config,'head')
         c.execute(text('REVOKE ALL ON alembic_version FROM paperpilot_app'))
         c.execute(text('GRANT SELECT ON alembic_version TO paperpilot_app'))
-        if c.execute(text('select version_num from alembic_version')).scalar_one()!='20261203_0006':raise RuntimeError()
+        if c.execute(text('select version_num from alembic_version')).scalar_one()!='20261210_0007':raise RuntimeError()
         if c.execute(text("select format_type(atttypid,atttypmod) from pg_attribute where attrelid='document_chunk_embeddings'::regclass and attname='embedding'")).scalar_one()!='vector(1024)':raise RuntimeError()
     engine.dispose()
 

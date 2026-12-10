@@ -13,6 +13,8 @@ def load_secrets():
             os.environ[name]=value
 
 def configure():
+    from app.core.recovery import require_business
+    require_business()
     load_secrets()
     from app.core.config import get_settings,get_auth_settings
     from app.core.token import ISSUER,AUDIENCE
@@ -20,6 +22,10 @@ def configure():
     from app.uploads.storage import open_storage
     from app.embeddings.config import get_embedding_settings
     from app.chat.config import get_chat_settings
+    from app.admission.config import policy
+    admission=policy()
+    if get_chat_settings().enabled and get_chat_settings().max_output_tokens>admission.max_output_tokens:raise RuntimeError("Output policy mismatch")
+    if get_embedding_settings().max_retries!=0:raise RuntimeError("Production retries forbidden")
     db=get_settings();get_auth_settings()
     if not db.db_password.get_secret_value() or db.db_user!='paperpilot_app':raise RuntimeError('Runtime must use the application role')
     if os.getenv('JWT_ISSUER',ISSUER)!=ISSUER or os.getenv('JWT_AUDIENCE',AUDIENCE)!=AUDIENCE:raise RuntimeError('JWT issuer/audience contract mismatch')
@@ -34,6 +40,8 @@ def configure():
     return [h.strip() for h in hosts]
 
 def serve(hosts):
+    from app.core.recovery import require_business
+    require_business()
     from app.main import app
     from starlette.middleware.trustedhost import TrustedHostMiddleware
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=hosts)

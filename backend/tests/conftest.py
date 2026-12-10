@@ -32,6 +32,11 @@ def auth_settings():
 
 @pytest.fixture
 def auth_database(monkeypatch, auth_settings):
+    # Legacy authentication/storage tests isolate their own SQLite database.
+    from app.admission.config import policy
+    monkeypatch.setenv("PAPERPILOT_ADMISSION_ENABLED","false")
+    monkeypatch.setenv("PAPERPILOT_ADMISSION_REGISTRATION","open")
+    policy.cache_clear()
     def forbid_postgresql(*args, **kwargs):
         raise AssertionError("Authentication tests must not connect to PostgreSQL")
 
@@ -60,6 +65,7 @@ def auth_database(monkeypatch, auth_settings):
         yield factory
     finally:
         engine.dispose()
+        policy.cache_clear()
 
 
 @pytest.fixture
@@ -165,3 +171,14 @@ def member_api(workspace_tenants, auth_client):
         options.setdefault("headers", {} if user is None else {"Authorization": "Bearer " + workspace_tenants.tokens[user]})
         return getattr(auth_client, method.lower())(path, **options)
     return request
+
+
+@pytest.fixture
+def recovery_runtime(monkeypatch, tmp_path):
+    from app.core.recovery import RecoveryStore,deployment_id
+    project='paperpilot-unit-recovery';identity=deployment_id(tmp_path,project)
+    store=RecoveryStore(tmp_path/'deployment-state',project,identity);store.initialize()
+    monkeypatch.setenv('PAPERPILOT_RECOVERY_STATE_DIR',str(store.directory))
+    monkeypatch.setenv('PAPERPILOT_DEPLOYMENT_PROJECT',project)
+    monkeypatch.setenv('PAPERPILOT_DEPLOYMENT_ID',identity)
+    return store

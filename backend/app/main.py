@@ -103,3 +103,8 @@ def readiness_check() -> ReadinessResponse:
 
     return ReadinessResponse(status="ok", database="ready")
 
+
+from app.admission.routes import router as admission_router
+from app.admission.middleware import AdmissionMiddleware
+app.include_router(admission_router)
+app.add_middleware(AdmissionMiddleware)

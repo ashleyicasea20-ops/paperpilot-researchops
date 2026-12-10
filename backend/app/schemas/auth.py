@@ -34,6 +34,7 @@ class _EmailRequest(BaseModel):
 
 
 class RegisterRequest(_EmailRequest):
+    invite_code: SecretStr | None = Field(default=None,repr=False,max_length=128)
     password: SecretStr = Field(repr=False)
 
     @field_validator("password", mode="before")

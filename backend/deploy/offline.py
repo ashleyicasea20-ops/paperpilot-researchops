@@ -8,6 +8,8 @@ import os
 import socket
 import sys
 if os.environ.get('PAPERPILOT_RUNTIME')!='acceptance':raise SystemExit('Acceptance image requires explicit isolated mode')
+from app.core.recovery import require_business
+require_business()
 if any(os.environ.get(k) for k in ('DASHSCOPE_API_KEY','DEEPSEEK_API_KEY')):raise SystemExit('Real provider keys forbidden')
 from deploy.entrypoint import load_secrets,serve
 load_secrets()
@@ -19,16 +21,26 @@ def audit(event,args):
     if event=='socket.connect' and isinstance(args[1],tuple) and args[1][0] not in allowed:raise PermissionError('Offline acceptance external networking forbidden')
 sys.addaudithook(audit)
 from app.services import document_embeddings,qa
+from threading import Lock
+counts={'embedding':0,'chat':0};counts_lock=Lock()
 class OfflineEmbedding:
     def __init__(self,cfg):self.identity=cfg.identity
-    async def embed_batch(self,texts):return [[1.0]+[0.0]*1023 for _ in texts]
+    async def embed_batch(self,texts):
+        with counts_lock:counts['embedding']+=1
+        return [[1.0]+[0.0]*1023 for _ in texts]
 class OfflineChat:
     async def complete(self,messages):
+        with counts_lock:counts['chat']+=1
         context=json.loads(messages[1]['content'])['evidence']
         if not context:return json.dumps(dict(status='insufficient_evidence',answer='No offline evidence.',citation_ids=[]))
         return json.dumps(dict(status='answered',answer='Offline Fake Provider: '+context[0]['text']+' [S1]',citation_ids=['S1']))
 document_embeddings.get_provider=OfflineEmbedding
 qa.get_provider=lambda cfg:OfflineChat()
+from app.main import app
+from app.api.dependencies import CurrentIdentity
+@app.get('/api/v1/acceptance/provider-counts')
+def provider_counts(identity:CurrentIdentity):
+    with counts_lock:return dict(counts)
 print('ISOLATED OFFLINE ACCEPTANCE: Fake Providers; real supplier POST count=0',flush=True)
 from app.db.session import check_database_connection
 try:check_database_connection()

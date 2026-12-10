@@ -9,6 +9,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import shutil
 
 CHUNK = 1024 * 1024
 SHA = re.compile(r'[0-9a-f]{64}\Z')
@@ -101,6 +102,9 @@ def manifest(folder):
 def verified_backup(folder, scratch):
     data = manifest(folder)
     scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
+    required=sum((folder/n).stat().st_size for n in data['files'])
+    margin=64*1024*1024
+    if shutil.disk_usage(scratch).free < required+margin:raise ValueError('Insufficient verification snapshot space')
     with tempfile.TemporaryDirectory(prefix='verified-restore-', dir=scratch) as directory:
         snapshot = Path(directory)
         private_directory(snapshot)

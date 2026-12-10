@@ -1,5 +1,9 @@
 # Stage 07 部署与运维指南
 
+Stage 07C-1 当前操作请先阅读[生产准入与统一运维](production-admission-zh.md)（[English](production-admission.md)）。迁移 head 现为 `20261210_0007`，注册默认关闭，模型需有限预算、显式真实开关及持久开关共同开启。下文保留 Stage 07 历史结果；所有正式运维命令须加 `--mode production` 并使用同一 project/env-file。恢复预检已移至停服前，停服后再次校验空目标，且恢复后强制关闭模型；预算核对和重新启用步骤以新指南为准。
+
+集中整改新增数据库之外的持久化恢复屏障：未完成恢复禁止普通启动、业务访问及模型启用/发送。首次部署须由 manage 在无现有数据卷时初始化；缺失状态不能静默重新生成。正常恢复 verified 后允许受控启动，但注册与模型准入仍须经预算/账户核对及 `recovery-confirm`，数据库开关保持关闭。项目参数只解析一次，锁与 Compose 使用同一已校验项目，重复项目被拒绝。详细诊断和安全操作见新指南，禁止删除状态绕过屏障。
+
 Docker Desktop、WSL2 及 Hypervisor 环境问题已解决。2026-12-10 已完成真实 Linux 容器核心验收：17 项 Linux 存储专项测试、PostgreSQL/pgvector、完整科研工作流、重启持久化及数据库/PDF 正常备份恢复均通过。Stage 07 使用隔离 Fake Provider，真实 DashScope 调用为 0，真实 DeepSeek 调用为 0。历史状态为 `PASS_STAGE07_CONTAINERIZATION_READY_FOR_REVIEW`，后续独立审核给出条件通过；Stage 07B-R 集中整改的实际结果见新的整改报告。
 
 本地容器验收不等于公网正式上线：尚未部署实际云服务器，未验证公网域名、DNS、TLS 或 HTTPS。正式生产部署需要后续明确授权。
@@ -116,16 +120,16 @@ PostgreSQL 与文件系统之间没有跨介质原子事务。数据库恢复开
 
 `compose.acceptance.yaml` 使用单独 acceptance 镜像，仅替换模型 Provider，前端不拦截或伪造业务响应；实际 API/JWT/RBAC/Linux 文件/PostgreSQL/pgvector 均正常执行。Fake 固定单位向量只用于集成验收，不代表语义质量。验收网络移除 backend egress，进程只允许数据库地址，禁止真实供应商 key。
 
-需要重新执行完整隔离验收时，从项目根执行（本轮仅执行备份恢复定向复验）：
+需要重新执行当前 Stage 07C-1 隔离验收时，从项目根执行（需要专属回环端口和不冲突的 10.231.71–74.0/24 网段）：
 
 ```powershell
 npm --prefix frontend ci --no-audit --no-fund
-python deploy/acceptance.py --evidence-dir .runtime/evidence-001 --port 8080
+python deploy/acceptance.py --evidence-dir .runtime/evidence-001 --port 8098
 ```
 
-脚本要求真实 Linux Engine，建立两个唯一新项目及随机合成秘密。顺序构建、运行真实 Linux 存储测试，浏览器经 Caddy 完成注册→Workspace→PDF→解析→Chunk→Fake Embedding→真实 pgvector Search→Fake QA→Citation→鉴权 PDF→切换→退出；随后重启数据库/API，验证持久化；再备份并恢复到另一项目，重新核验 SQL 和 API/PDF。
+当前脚本要求真实 Linux Engine，顺序创建四个本轮独立项目及随机合成秘密。执行准入/运维定向测试、真实 PostgreSQL 并发及迁移往返，浏览器经 Caddy 完成受邀注册→Workspace→PDF→解析→Chunk→Fake Embedding→真实 pgvector Search→Fake QA→Citation→鉴权 PDF→切换→退出；验证双用户预算、拒绝零发送、未结算崩溃状态及重启，再分别恢复新版备份和 schema-6 旧备份。历史 17 项存储专项结果不冒充本轮重跑结果。
 
-最后只删除本次创建的两个项目/卷；清理成功后删除其合成秘密与备份，失败保留私有运行目录供诊断，绝不纳入 ZIP。历史完整演练已真实通过；本轮不重复整个历史演练，只执行受影响的备份恢复、异常拒绝、配置及启动保护复验。
+最后只删除本次创建的项目/卷；清理成功后删除其合成秘密与备份，失败保留私有运行目录供诊断，绝不纳入 ZIP。镜像标签可依据资源清单另行精确清理，禁止全局 prune。实际测试结果和早期失败记录均以本轮机器证据为准。
 
 ## 存储与解析安全边界
 

@@ -47,7 +47,10 @@ class RegistrationRoute(APIRoute):
         except Exception as exc:
             # Classify operation errors only after function-scoped dependencies
             # finish, so cleanup cannot overwrite an already selected response.
-            if isinstance(exc, InvalidRegistrationInput):
+            from app.admission.config import AdmissionError
+            if isinstance(exc, AdmissionError):
+                code, detail = exc.status, exc.code
+            elif isinstance(exc, InvalidRegistrationInput):
                 code, detail = 422, "Invalid registration input"
             elif isinstance(exc, EmailAlreadyRegistered):
                 code, detail = 409, "Email is already registered"

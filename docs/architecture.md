@@ -1,5 +1,13 @@
 # PaperPilot ResearchOps Architecture
 
+## Stage 07C-1 admission boundary
+
+PostgreSQL owns invitation redemption, demo qualifications, fixed-window rate buckets, user/day and global/day/lifetime counters, persistent model gates and the attempt ledger. Short transactions serialize admission before any provider invocation; the external await holds no database transaction. A committed possibly-sent attempt cannot be refunded on ambiguity. QA reserves both stages before the first attempt. Existing JWT, Workspace RBAC, bounded retrieval, citation revalidation and private storage remain authoritative. See [accounting, schema and operational contracts](production-admission.md) / [中文](production-admission-zh.md).
+
+`manage.py` selects an explicit environment mode consistently for every operation and takes a cross-process OS lock by canonical checkout/project. Restore verifies immutable snapshots and archive contents before pausing writers, repeats empty-target checks after pausing, migrates to head, and leaves model gates disabled for external budget reconciliation.
+
+The restore transaction boundary is backed by a host-owned, atomically written/fsynced recovery record outside both restored volumes, bound to the canonical deployment/project identity and read-only in runtime. `restoring`/`failed` block bootstrap, business HTTP, enable and send; only complete revision/row/file/closed-gate verification writes `verified`. Explicit host reconciliation then releases the additional account/model-admission hold without enabling any DB gate. A single parsed namespace supplies both the cross-mode OS lock and actual Compose project. This does not make PostgreSQL and PDF storage atomic or introduce a distributed recovery platform.
+
 ## Stage 05C bounded retrieval
 
 Stage 05C-1 received CONDITIONAL PASS in independent review. Stage 05C-2R

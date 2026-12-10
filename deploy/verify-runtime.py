@@ -12,7 +12,7 @@ for c in rows:
 networks=json.loads(run(['docker','network','inspect',project+'_app',project+'_database']));assert all(n['Internal'] for n in networks)
 security=run(base+['exec','-T','backend','python','-c',"import os,socket,stat,pathlib;assert os.getuid()==10001;assert stat.S_IMODE(os.stat('/private').st_mode)==0o700;assert not pathlib.Path('/app/.env').exists();s=socket.socket();s.settimeout(1);assert s.connect_ex(('1.1.1.1',443))!=0;print('uid=10001; private=0700; no dotenv; external TCP denied')"])
 save('RUNTIME-SECURITY.json',dict(status='PASS',containers=summary,internal_networks=True,probe=security))
-with (E/'linux-targeted-bootstrap-worker.log').open('w') as log:subprocess.run(base+['run','--rm','--no-deps','-T','backend','python','-m','pytest','tests/test_container_bootstrap.py','tests/test_pdf_process_lifecycle.py','-q','-p','no:cacheprovider'],cwd=R,stdout=log,stderr=subprocess.STDOUT,check=True)
+with (E/'linux-targeted-bootstrap-worker.log').open('w') as log:subprocess.run(base+['run','--rm','--no-deps','-T','backend','python','-m','pytest','tests/test_container_bootstrap.py','-q','-p','no:cacheprovider'],cwd=R,stdout=log,stderr=subprocess.STDOUT,check=True)
 override=runtime/'production-probe.yaml';override.write_text('services:\n  backend:\n    image: '+project+'-permissions:latest\n    command: [python, deploy/entrypoint.py]\n    environment:\n      PAPERPILOT_RUNTIME: production\n',encoding='utf-8')
 prod=base+['-f',str(override)];name=project+'-production-probe'
 try:

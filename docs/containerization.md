@@ -2,7 +2,9 @@
 
 See the [Chinese operator guide](deployment-zh.md) for setup, secrets, migrations, recovery, local acceptance and production limitations.
 
-The Compose stack exposes only loopback Caddy. `/api/v1/*` preserves its prefix to FastAPI; other requests reach Next standalone. Browser API calls default to same origin, including the status page. Production builds force empty public API/test variables. No dependency or schema changes are introduced.
+Stage 07C-1 remediation requires the external per-project recovery state mounted read-only into the backend. `manage.py` derives and validates deployment identity, initializes state only for new volumes, and parses the project once for both the cross-mode OS lock and Compose. Interrupted restoration remains blocked at startup, business HTTP, maintenance enable and provider boundaries even if the imported DB contains enabled gates. See the [durable recovery and reconciliation workflow](production-admission.md#durable-recovery-barrier). Never delete state or directly start a partially restored target.
+
+The default local Compose stack exposes only loopback Caddy. `/api/v1/*` preserves its prefix to FastAPI; other requests reach Next standalone. Browser API calls default to same origin, including the status page. Production builds force empty public API/test variables. Stage 07C-1 adds migration `20261210_0007`; see [production admission and operations](production-admission.md) for the six new tables, disabled model gates, invitation/demo policy, quota accounting and the required production mode for every operational command.
 
 The API runs as UID 10001 with a private volume. A separate job initializes volume ownership; a non-superuser schema owner performs Alembic migrations. The application role cannot create databases/roles or bypass RLS. Database networking is internal and no database port is published. Runtime secret files never enter build arguments or bundles; production rejects test flags and validates secrets/hosts/storage. JWT issuer/audience remain the existing fixed contract.
 

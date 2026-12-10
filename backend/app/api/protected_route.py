@@ -73,6 +73,11 @@ class ProtectedRoute(APIRoute):
             await self.error_response(error)(scope, receive, send)
 
     def error_response(self, error: Exception) -> JSONResponse:
+        from app.admission.config import AdmissionError
+        if isinstance(error, AdmissionError):
+            response=protected_error_response(error.status,error.code)
+            if error.status==429:response.headers["Retry-After"]=str(error.retry)
+            return response
         if isinstance(error, InvalidAccessToken):
             return protected_error_response(401, "Invalid access token")
         if isinstance(error, WorkspaceNotFound):

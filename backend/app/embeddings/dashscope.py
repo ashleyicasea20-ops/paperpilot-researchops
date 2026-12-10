@@ -22,6 +22,8 @@ class DashScopeProvider:
             timeout=cfg.request_timeout_seconds,transport=self._transport,
             limits=httpx.Limits(max_connections=1,max_keepalive_connections=0)) as client:
             for attempt in range(cfg.max_retries+1):
+                from app.admission.providers import require_attempt
+                require_attempt("embedding")
                 failure=None
                 try:
                     async with client.stream("POST",cfg.endpoint,
@@ -44,6 +46,8 @@ class DashScopeProvider:
                             try: payload=json.loads(body)
                             except (ValueError,UnicodeError,RecursionError):
                                 raise EmbeddingError("embedding_provider_invalid_response",502) from None
+                            from app.admission.providers import record_usage
+                            record_usage(payload.get("usage"))
                             return response(payload,len(texts),cfg.model)
                 except httpx.TimeoutException:
                     failure=EmbeddingError("embedding_provider_timeout",504)

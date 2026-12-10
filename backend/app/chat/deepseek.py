@@ -33,6 +33,8 @@ class DeepSeekProvider:
             async with httpx.AsyncClient(verify=True, trust_env=False, follow_redirects=False,
                 timeout=cfg.request_timeout_seconds, transport=self.transport,
                 limits=httpx.Limits(max_connections=1, max_keepalive_connections=0)) as client:
+                from app.admission.providers import require_attempt
+                require_attempt('chat')
                 async with client.stream('POST', 'https://api.deepseek.com/chat/completions',
                     headers={'Authorization':'Bearer '+cfg.api_key.get_secret_value(),
                         'Content-Type':'application/json', 'Accept-Encoding':'identity'}, content=body) as response:
@@ -53,6 +55,8 @@ class DeepSeekProvider:
                     message=choices[0]['message']
                     if not isinstance(message,dict) or message.get('tool_calls') or not isinstance(message['content'],str):
                         raise ValueError('Invalid message')
+                    from app.admission.providers import record_usage
+                    record_usage(payload.get('usage'))
                     return message['content']
         except ChatError:
             raise

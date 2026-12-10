@@ -529,3 +529,14 @@ def test_post_cors_preserves_origin_allowlist_without_credentials(database):
     assert "access-control-allow-credentials" not in response.headers
     response = send(method="OPTIONS", headers={**headers, "Origin": "https://untrusted.example"})
     assert response.status_code == 400 and "access-control-allow-origin" not in response.headers
+
+
+@pytest.fixture(autouse=True)
+def legacy_open_registration_policy(monkeypatch):
+    from app.admission.config import policy
+    monkeypatch.setenv('PAPERPILOT_RUNTIME','development')
+    monkeypatch.setenv('PAPERPILOT_ADMISSION_ENABLED','false')
+    monkeypatch.setenv('PAPERPILOT_ADMISSION_REGISTRATION','open')
+    policy.cache_clear()
+    yield
+    policy.cache_clear()

@@ -172,3 +172,15 @@ def test_cancellation_closes_stream_and_transport():
     with pytest.raises(EmbeddingError,match='embedding_provider_timeout'):
         run(settings(total_deadline_seconds=0.01),lambda req:httpx.Response(200,stream=Stream()))
     assert closed==['stream']
+
+
+@pytest.fixture(autouse=True)
+def isolated_transport_development_policy(monkeypatch):
+    # These pre-existing tests exercise mocked HTTP/SQLite, not admission.
+    # Production and acceptance admission are tested in test_admission(_pg).
+    from app.admission.config import policy
+    monkeypatch.setenv('PAPERPILOT_RUNTIME','development')
+    monkeypatch.setenv('PAPERPILOT_ADMISSION_ENABLED','false')
+    policy.cache_clear()
+    yield
+    policy.cache_clear()

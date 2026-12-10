@@ -9,4 +9,6 @@ services:
   caddy:
     # Published loopback ingress needs a routed bridge on Docker Desktop.
     # Backend remains exclusively on internal networks.
-    networks: !override [app, egress]
+    networks: !override
+      app: {ipv4_address: "${CADDY_APP_IP:-172.30.71.10}"}
+      egress: {}

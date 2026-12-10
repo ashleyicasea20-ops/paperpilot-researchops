@@ -112,7 +112,7 @@ export function useTask() {
     locked.current = true; const epoch = counter.current; const id = ++epoch.n; const c = new AbortController(); controller.current = c; setBusy(true); setError("");
     try { const value = await operation(c.signal); if (active.current && epoch === counter.current && id === epoch.n && !c.signal.aborted) done?.(value); }
     catch (e) { if (active.current && epoch === counter.current && id === epoch.n && !isAbort(e)) setError(researchError(e)); }
-    finally { if (active.current && epoch === counter.current && id === epoch.n) { setBusy(false); locked.current = false; } }
+    finally { if (active.current && epoch === counter.current && id === epoch.n) { window.dispatchEvent(new Event("paperpilot-quota-refresh")); setBusy(false); locked.current = false; } }
   }
   function cancel() { counter.current = {n: 0}; controller.current?.abort(); locked.current = false; setBusy(false); setError(""); }
   return { run, busy, error, cancel, setError };

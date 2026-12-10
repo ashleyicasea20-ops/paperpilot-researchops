@@ -96,7 +96,8 @@ def generate_embeddings(subject,workspace_id,document_id):
             if _valid(session,generation,snapshot,cfg):
                 return _summary(document_id,generation,cfg,status="empty" if not snapshot.chunks else "current",reused=True,current=True)
         # No Session, transaction, database connection, or row lock is retained.
-        vectors=run_provider([c[-1] for c in snapshot.chunks],cfg,get_provider(cfg),lease) if snapshot.chunks else []
+        from app.admission.providers import GuardedEmbedding
+        vectors=run_provider([c[-1] for c in snapshot.chunks],cfg,GuardedEmbedding(subject,workspace_id,'document_embedding',get_provider(cfg),cfg),lease) if snapshot.chunks else []
         with workspace_write_session() as session:
             row=chunks._locked(session,subject,workspace_id,document_id,Permission.RESOURCE_UPDATE)
             current_cfg=get_embedding_settings()

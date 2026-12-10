@@ -101,3 +101,14 @@ def test_deeply_nested_registration_body_is_invalid_input(auth_client, monkeypat
     assert response.json() == {"detail": "Invalid registration input"}
     assert marker not in response.text + caplog.text
     hasher.assert_not_called()
+
+
+@pytest.fixture(autouse=True)
+def legacy_open_registration_policy(monkeypatch):
+    from app.admission.config import policy
+    monkeypatch.setenv('PAPERPILOT_RUNTIME','development')
+    monkeypatch.setenv('PAPERPILOT_ADMISSION_ENABLED','false')
+    monkeypatch.setenv('PAPERPILOT_ADMISSION_REGISTRATION','open')
+    policy.cache_clear()
+    yield
+    policy.cache_clear()
