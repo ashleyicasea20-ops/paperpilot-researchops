@@ -1,5 +1,7 @@
 # PaperPilot frontend
 
+Stage 07 defaults browser API calls to same-origin `/api/v1/*` and uses standalone production output with two build workers. Native split-port development must explicitly set `NEXT_PUBLIC_API_BASE_URL` or use a same-origin proxy. Public variables are fixed during build; never use them for secrets. See [container setup](../docs/deployment-zh.md).
+
 Stage 06 extends the existing Next.js 16.4.6 / React 19.3.0 application. No new dependency.
 
 Read [the complete frontend runbook](../docs/frontend-research-workbench.md) for API contracts, safe environment,

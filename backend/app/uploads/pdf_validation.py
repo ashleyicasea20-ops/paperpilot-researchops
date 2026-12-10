@@ -1,17 +1,21 @@
 """Validate a sealed descriptor with a parent-owned Windows Job."""
 import os
 import subprocess
+import sys
 from app.uploads.errors import InvalidPdf, StorageUnavailable
 
 
 def _start_probe(fd, settings, env):
-    from app.uploads.windows_probe import WindowsProbe
-    return WindowsProbe(fd, settings, env)
+    if os.name == 'nt':
+        from app.uploads.windows_probe import WindowsProbe
+        return WindowsProbe(fd, settings, env)
+    from app.uploads.posix_probe import PosixProbe
+    return PosixProbe(fd, settings, env)
 
 
 def validate_pdf(fd, settings):
-    # Stage 04B has no supported POSIX storage/probe implementation.
-    if os.name != "nt":
+    # Explicit platform selection; unsupported systems fail before probe IO.
+    if os.name != "nt" and not (os.name == 'posix' and sys.platform == 'linux'):
         raise StorageUnavailable()
     env = {k: v for k, v in os.environ.items() if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"}}
     env["PYTHONIOENCODING"] = "utf-8"

@@ -1,0 +1,12 @@
+# Explicit isolated Fake Provider image; never use this overlay in production.
+services:
+  backend:
+    build: {target: acceptance}
+    command: [python, deploy/offline.py]
+    environment:
+      PAPERPILOT_RUNTIME: acceptance
+    networks: !override [database, app]
+  caddy:
+    # Published loopback ingress needs a routed bridge on Docker Desktop.
+    # Backend remains exclusively on internal networks.
+    networks: !override [app, egress]

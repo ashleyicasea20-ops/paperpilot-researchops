@@ -1,5 +1,7 @@
 # PaperPilot ResearchOps
 
+Stage 07 Linux container acceptance passed on 2026-12-10: production images, same-origin Caddy, PostgreSQL 17/pgvector, 17 Linux storage cases, offline Fake Provider browser workflow, restart persistence, and matched database/PDF backup restoration. Final status: `PASS_STAGE07_CONTAINERIZATION_READY_FOR_REVIEW`. Real DashScope and DeepSeek calls were both zero. This validates local isolated containers; cloud deployment and public TLS remain future work. See the [Chinese deployment guide](docs/deployment-zh.md) and [runtime boundary](docs/containerization.md).
+
 Stage 06 frontend workbench: unified account/workspace navigation, Dashboard, Library processing, Semantic Search, AI Assistant with citations and authenticated PDF snapshots, Members and Settings. Stage 05D merged via PR #21; Stage 06 baseline `a7a541c9945218566d25fb25e7c5817a1bed7b72`. See [frontend workflow, architecture and test instructions](docs/frontend-research-workbench.md). Stage 06 validation uses isolated Mock services; no historical model budget or acceptance database is reused. Earlier stage descriptions below retain their original historical scope.
 
 

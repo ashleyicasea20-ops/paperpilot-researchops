@@ -5,14 +5,17 @@ import sys
 
 def main():
     try:
-        if os.name != "nt":
+        if os.name not in ("nt", "posix"):
             return 2
         sys.path.insert(0, sys.argv[4])
         import logging
         logging.disable(logging.CRITICAL)
         from pypdf import PdfReader
-        import msvcrt
-        fd = msvcrt.open_osfhandle(int(sys.argv[1]), os.O_RDONLY | os.O_BINARY)
+        if os.name == 'nt':
+            import msvcrt
+            fd = msvcrt.open_osfhandle(int(sys.argv[1]), os.O_RDONLY | os.O_BINARY)
+        else:
+            fd = int(sys.argv[1])
     except Exception:
         return 2
     try:

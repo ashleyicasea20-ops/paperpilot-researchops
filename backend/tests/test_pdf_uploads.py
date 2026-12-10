@@ -33,7 +33,7 @@ def pdf():
 
 @pytest.fixture
 def uploads(workspace_tenants, workspace_database, auth_client, tmp_path, monkeypatch):
-    root = tmp_path / "private-store"; root.mkdir()
+    root = tmp_path / "private-store"; root.mkdir(mode=0o700)
     settings = UploadSettings(storage_root=root, _env_file=None)
     monkeypatch.setattr("app.services.document_uploads.get_upload_settings", lambda: settings)
     def post(data, *, user="A", workspace="A", filename="paper.pdf", mime="application/pdf", **kwargs):
