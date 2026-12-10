@@ -1,0 +1,9 @@
+# Container scripts/configuration must survive Windows checkouts with LF.
+*.sh text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+**/Dockerfile text eol=lf
+deploy/Caddyfile* text eol=lf
+.env.production.example text eol=lf
+*.pdf binary

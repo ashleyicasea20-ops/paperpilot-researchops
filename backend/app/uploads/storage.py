@@ -1,4 +1,4 @@
-"""Windows-only private storage with process-shared leases and quota.
+"""Platform-selected private storage with process-shared leases and quota.
 
 Directory handles reject reparse/symlink ancestors and pin the tree for each
 operation. The configured dedicated root must be writable only by the service
@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 import time
 from uuid import uuid4
 from typing import Protocol
@@ -37,13 +38,17 @@ def _regular(info):
 
 
 def _require_windows():
-    # Fail before opening the root, gate, lease or data file. In particular, do
-    # not accept POSIX's interrupted link/unlink publication as recoverable.
+    # The Windows tree never falls back to POSIX operations. The separate
+    # Linux backend also forbids interrupted link/unlink publication.
     if os.name != "nt":
         raise StorageUnavailable()
 
 
 def _lock(fd):
+    if os.name == 'posix' and sys.platform == 'linux':
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return
     import msvcrt
     os.lseek(fd, 0, os.SEEK_SET)
     msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
@@ -118,15 +123,27 @@ class _Tree:
         os.unlink(self.root / name)
 
     def sync(self):
-        # No POSIX dirfd backend is supported in Stage 04B.
+        # Windows durability semantics are unchanged. Linux fsyncs its dirfd.
         pass
+
+    def names(self):
+        return [entry.name for entry in os.scandir(self.root)]
+
+    def publish(self, source, target):
+        # Windows rename preserves the original no-overwrite contract.
+        os.rename(self.root / source, self.root / target)
 
 
 class LocalStorage:
     def __init__(self, settings):
-        _require_windows()
         self.settings = settings
-        self.tree = _Tree(settings.storage_root)
+        if os.name == 'nt':
+            self.tree = _Tree(settings.storage_root)
+        elif os.name == 'posix' and sys.platform == 'linux':
+            from app.uploads.posix_storage import PosixTree
+            self.tree = PosixTree(settings.storage_root)
+        else:
+            raise StorageUnavailable()
 
     def __enter__(self):
         try:
@@ -161,12 +178,18 @@ class LocalStorage:
                 os.close(fd)
 
     def _inventory(self):
+        try:
+            return self._inventory_checked()
+        except OSError:
+            raise StorageUnavailable() from None
+
+    def _inventory_checked(self):
         keys, used = set(), 0
-        for entry in os.scandir(self.tree.root):
-            if entry.name == ".gate":
+        for name in self.tree.names():
+            if name == ".gate":
                 continue
-            match = re.fullmatch(r"([0-9a-f]{32})\.(lease|part|pdf)", entry.name)
-            info = self.tree.info(entry.name)
+            match = re.fullmatch(r"([0-9a-f]{32})\.(lease|part|pdf)", name)
+            info = self.tree.info(name)
             # Windows DirEntry.stat omits nlink/identity fields; use full stat.
             if match is None or info is None or not _regular(info):
                 raise StorageUnavailable()
@@ -306,13 +329,17 @@ class UploadLease:
                 if source is None or not _regular(source) or (source.st_dev, source.st_ino) != (os.fstat(self.fd).st_dev, os.fstat(self.fd).st_ino):
                     raise OSError("Object changed")
                 # Windows rename never overwrites an existing destination.
-                os.close(self.fd)
-                self.fd = None
-                os.rename(tree.root / (self.key + ".part"), tree.root / (self.key + ".pdf"))
+                if os.name == 'nt':
+                    os.close(self.fd)
+                    self.fd = None
+                tree.publish(self.key + ".part", self.key + ".pdf")
                 final = tree.info(self.key + ".pdf")
                 if final is None or not _regular(final) or (final.st_dev, final.st_ino) != (source.st_dev, source.st_ino):
                     raise OSError("Object changed")
                 tree.sync()
+                if self.fd is not None:
+                    os.close(self.fd)
+                    self.fd = None
         except Exception:
             raise StorageUnavailable() from None
 

@@ -7,7 +7,8 @@ export type Detail = Paper & { page_count: number | null; has_text: boolean | nu
 export type PageResult = { status: Status; pages: { page_number: number; text: string }[]; next_page: number | null; page_count: number | null };
 export type PaperList = { items: Paper[]; total: number; offset: number; limit: number; has_more: boolean };
 export const testApi = process.env.NEXT_PUBLIC_TEST_MODE === "mock";
-export const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/+$/, "");
+// Empty means same-origin /api; NEXT_PUBLIC values are fixed during the build.
+export const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, "");
 export const canWrite = (role: Role) => ["owner", "admin", "editor"].includes(role);
 export const canDelete = (role: Role) => ["owner", "admin"].includes(role);
 

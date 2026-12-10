@@ -166,10 +166,11 @@ with LocalStorage(settings) as store:
         k.CloseHandle(event)
 
 
-def test_posix_backend_is_rejected_before_any_storage_or_probe_io(uploads, monkeypatch):
+def test_unsupported_platform_is_rejected_before_any_storage_or_probe_io(uploads, monkeypatch):
     from app.uploads import storage, pdf_validation
-    # This tests explicit rejection, not POSIX filesystem correctness.
-    fake_os = SimpleNamespace(name="posix")
+    # Linux now has a separate real-kernel suite. Unsupported platforms still
+    # fail before filesystem or child-process IO; no permissive fallback.
+    fake_os = SimpleNamespace(name="unsupported")
     monkeypatch.setattr(storage, "os", fake_os)
     monkeypatch.setattr(pdf_validation, "os", fake_os)
     start = Mock()
@@ -182,6 +183,7 @@ def test_posix_backend_is_rejected_before_any_storage_or_probe_io(uploads, monke
     assert list(uploads.root.iterdir()) == []
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows Job API only")
 @pytest.mark.parametrize("failure", ["job-limit", "job-attribute", "create"])
 def test_windows_job_setup_failure_fails_closed_without_probe_fallback(uploads, pdf, monkeypatch, failure):
     from app.uploads import windows_probe

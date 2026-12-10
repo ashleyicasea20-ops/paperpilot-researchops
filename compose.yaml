@@ -1,0 +1,148 @@
+name: ${COMPOSE_PROJECT_NAME:?Set an explicit project name}
+
+x-backend-env: &backend-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${POSTGRES_DB:?Set database name}
+  DB_USER: paperpilot_app
+  DB_PASSWORD_FILE: /run/secrets/db_app_password
+  JWT_SECRET_KEY_FILE: /run/secrets/jwt_secret
+  JWT_ISSUER: paperpilot-researchops
+  JWT_AUDIENCE: paperpilot-api
+  PAPERPILOT_UPLOAD_STORAGE_ROOT: /private
+  PAPERPILOT_EMBEDDING_ENABLED: ${EMBEDDING_ENABLED:-false}
+  PAPERPILOT_EMBEDDING_PROVIDER_WORKSPACE_ID: ${EMBEDDING_WORKSPACE:-}
+  PAPERPILOT_EMBEDDING_REGION: ${EMBEDDING_REGION:-cn-beijing}
+  PAPERPILOT_EMBEDDING_MAX_RETRIES: "0"
+  DASHSCOPE_API_KEY_FILE: /run/secrets/dashscope_key
+  PAPERPILOT_CHAT_ENABLED: ${CHAT_ENABLED:-false}
+  PAPERPILOT_CHAT_MAX_OUTPUT_TOKENS: "512"
+  DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek_key
+  CORS_ORIGINS: ${CORS_ORIGINS:-}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set allowed hosts}
+  PAPERPILOT_RUNTIME: production
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    environment:
+      POSTGRES_USER: paperpilot_admin
+      POSTGRES_DB: ${POSTGRES_DB:?Set database name}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    command: [postgres, -c, log_statement=none, -c, log_min_error_statement=panic, -c, log_parameter_max_length_on_error=0]
+    secrets: [db_admin_password, db_owner_password, db_app_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-paperpilot.sh:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U paperpilot_admin -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    mem_limit: 768m
+    shm_size: 128m
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+
+  permissions:
+    build: {context: ., dockerfile: backend/Dockerfile, target: production}
+    user: "0:0"
+    command: [python, -c, "import os; os.chown('/private',10001,10001); os.chmod('/private',0o700)"]
+    volumes: [private_pdf:/private]
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    read_only: true
+    restart: "no"
+    healthcheck: {disable: true}
+    mem_limit: 128m
+
+  migrate:
+    build: {context: ., dockerfile: backend/Dockerfile, target: production}
+    command: [python, deploy/migrate.py]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:?Set database name}
+      DB_USER: paperpilot_owner
+      DB_PASSWORD_FILE: /run/secrets/db_owner_password
+    secrets: [db_owner_password]
+    networks: [database]
+    depends_on: {postgres: {condition: service_healthy}}
+    restart: "no"
+    healthcheck: {disable: true}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 384m
+
+  backend:
+    build: {context: ., dockerfile: backend/Dockerfile, target: production}
+    environment: *backend-env
+    secrets: [db_app_password, jwt_secret, dashscope_key, deepseek_key]
+    volumes: [private_pdf:/private]
+    networks: [database, app, egress]
+    depends_on:
+      postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+      permissions: {condition: service_completed_successfully}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    pids_limit: 64
+    mem_limit: 768m
+    stop_grace_period: 35s
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+
+  frontend:
+    build: {context: ., dockerfile: frontend/Dockerfile, target: production}
+    networks: [app]
+    depends_on: {backend: {condition: service_healthy}}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777", "/app/.next/cache:uid=1000,gid=1000,size=64m"]
+    mem_limit: 512m
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+
+  caddy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    ports: ["127.0.0.1:${HTTP_PORT:-8080}:8080"]
+    volumes: [./deploy/Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
+    networks: [app, egress]
+    depends_on: {frontend: {condition: service_healthy}, backend: {condition: service_healthy}}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    # Official Caddy binary carries cap_net_bind_service file capability.
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 128m
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/api/v1/health]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+networks:
+  database: {internal: true}
+  app: {internal: true}
+  egress: {}
+volumes:
+  pgdata: {}
+  private_pdf: {}
+  caddy_data: {}
+  caddy_config: {}
+secrets:
+  db_admin_password: {file: '${SECRET_DIR:?Set private secret directory}/db_admin_password'}
+  db_owner_password: {file: '${SECRET_DIR:?Set private secret directory}/db_owner_password'}
+  db_app_password: {file: '${SECRET_DIR:?Set private secret directory}/db_app_password'}
+  jwt_secret: {file: '${SECRET_DIR:?Set private secret directory}/jwt_secret'}
+  dashscope_key: {file: '${SECRET_DIR:?Set private secret directory}/dashscope_key'}
+  deepseek_key: {file: '${SECRET_DIR:?Set private secret directory}/deepseek_key'}

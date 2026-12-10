@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import sys
 from types import SimpleNamespace
 from app.uploads.windows_probe import WindowsProbe
 from app.parsing.errors import ExtractionFailed
@@ -61,7 +62,7 @@ def decode_output(data, settings):
 
 
 def extract_pdf(fd, expected_sha, settings):
-    if os.name != "nt":
+    if os.name != "nt" and not (os.name == 'posix' and sys.platform == 'linux'):
         raise ExtractionFailed("environment_error")
     env = {key: value for key, value in os.environ.items() if key.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"}}
     env.update(PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
@@ -71,7 +72,11 @@ def extract_pdf(fd, expected_sha, settings):
         # the child's duplicate when its parent dies, including blocked workers.
         with tempfile.TemporaryFile(mode="w+b") as output:
             deadline = time.monotonic() + settings.timeout_seconds
-            with WindowsProbe(fd, limits, env, script=Path(__file__).with_name("pdf_text_probe.py"),
+            probe = WindowsProbe
+            if os.name == 'posix':
+                from app.uploads.posix_probe import PosixProbe
+                probe = PosixProbe
+            with probe(fd, limits, env, script=Path(__file__).with_name("pdf_text_probe.py"),
                               output_fd=output.fileno(),
                               extra_args=[str(settings.max_page_chars), str(settings.max_total_chars),
                                           str(settings.max_output_bytes), expected_sha]) as process:

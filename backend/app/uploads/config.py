@@ -24,7 +24,7 @@ class UploadSettings(BaseSettings):
             raise ValueError("Invalid upload configuration")
         # Keep storage out of the checkout and public/static asset directories.
         root = self.storage_root.absolute()
-        checkout = BACKEND_DIR.parent
+        checkout = BACKEND_DIR.parent if BACKEND_DIR.name == "backend" else BACKEND_DIR
         if root == checkout or root.is_relative_to(checkout) or any(part.lower() in {"public", "static", "wwwroot"} for part in root.parts):
             raise ValueError("Invalid upload storage location")
         return self

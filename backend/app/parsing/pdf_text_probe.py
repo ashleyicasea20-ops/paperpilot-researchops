@@ -17,15 +17,18 @@ class Limit(Exception):
 
 def main():
     try:
-        if os.name != "nt":
+        if os.name not in ("nt", "posix"):
             return 2
-        import msvcrt
         from pypdf import PdfReader, __version__
         if "pypdf-" + __version__ + "/text-v1" != PARSER_VERSION:
             return 2
         logging.disable(logging.CRITICAL)
-        source = msvcrt.open_osfhandle(int(sys.argv[1]), os.O_RDONLY | os.O_BINARY)
-        output = msvcrt.open_osfhandle(int(sys.argv[5]), os.O_WRONLY | os.O_BINARY)
+        if os.name == 'nt':
+            import msvcrt
+            source = msvcrt.open_osfhandle(int(sys.argv[1]), os.O_RDONLY | os.O_BINARY)
+            output = msvcrt.open_osfhandle(int(sys.argv[5]), os.O_WRONLY | os.O_BINARY)
+        else:
+            source, output = int(sys.argv[1]), int(sys.argv[5])
         max_pages, page_chars, total_chars, output_bytes = map(int, [sys.argv[2], *sys.argv[6:9]])
         expected_sha = sys.argv[9]
         emitted = 0
